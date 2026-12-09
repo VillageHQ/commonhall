@@ -4,7 +4,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { FlashNote } from "@/components/flash";
 import { Pill, type PillTone } from "@/components/ui/pill";
-import { ASKS_PAGE } from "@/modules/asks/contract";
+import { ASKS_PAGE, describeAnswerCount } from "@/modules/asks/contract";
 import { ROUTES } from "@/platform/http/routes";
 import { formatDayMonth } from "@/modules/admin/console-periods";
 
@@ -45,7 +45,7 @@ function AskRow({ row, canPin }: { row: AdminAskRow; canPin: boolean }) {
           <Link href={`${ASKS_PAGE}/${row.id}`}>{row.title}</Link>
         </b>
         <span>
-          {row.authorName} · {formatDayMonth(new Date(row.createdAt))} · {row.offerCount + row.answerCount} {row.offerCount + row.answerCount === 1 ? "reply" : "replies"}
+          {row.authorName} · {formatDayMonth(new Date(row.createdAt))} · {describeAnswerCount(row.replyCount)}
         </span>
       </div>
       <div className="fh-end">

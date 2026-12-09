@@ -14,6 +14,7 @@ import { ask, askAnswer, askHelper, askOffer } from "../modules/asks/schema.ts";
 
 const REPORTED_SHOWN = 10;
 const answerAuthor = alias(user, "admin_answer_author");
+const offerAuthor = alias(user, "admin_offer_author");
 const ROWS_SHOWN = 200;
 
 // Open reports on asks and their answers, one line per reported thing, newest report first. The copy is the one the
@@ -58,6 +59,9 @@ export type AdminAskRow = {
   helperCount: number;
   offerCount: number;
   answerCount: number;
+  // "2 answers": what the ask's page shows every member (the public lines, by active members). "I can help" leaves a
+  // public line and a private offer, so offers aren't added to it.
+  replyCount: number;
   status: AskRowStatus;
   isPinned: boolean;
   canClose: boolean;
@@ -74,7 +78,14 @@ function readRowStatus(row: { kind: string; listedAt: Date; closedAt: Date | nul
 // Every ask and update, newest first: Commonhall's moderation rows. Names and dates only, never an answer's words.
 async function readAskRows(database: Database, now: Date): Promise<AdminAskRow[]> {
   const helperCount = database.select({ askId: askHelper.askId, n: count().as("helper_n") }).from(askHelper).groupBy(askHelper.askId).as("helper_counts");
-  const offerCount = database.select({ askId: askOffer.askId, n: count().as("offer_n") }).from(askOffer).groupBy(askOffer.askId).as("offer_counts");
+  // Offers by active members only, as the board reads them.
+  const offerCount = database
+    .select({ askId: askOffer.askId, n: count().as("offer_n") })
+    .from(askOffer)
+    .innerJoin(offerAuthor, eq(offerAuthor.id, askOffer.helperId))
+    .where(isActiveMember(now, offerAuthor))
+    .groupBy(askOffer.askId)
+    .as("offer_counts");
   // Answers members can see: the author is still an active member, as on the board.
   const answerCount = database
     .select({ askId: askAnswer.askId, n: count().as("answer_n") })
@@ -103,6 +114,8 @@ async function readAskRows(database: Database, now: Date): Promise<AdminAskRow[]
     .leftJoin(helperCount, eq(helperCount.askId, ask.id))
     .leftJoin(offerCount, eq(offerCount.askId, ask.id))
     .leftJoin(answerCount, eq(answerCount.askId, ask.id))
+    // A removed or locked member's asks leave the board and the partner report, so they leave this list too.
+    .where(isActiveMember(now))
     .orderBy(desc(ask.createdAt), desc(ask.id))
     .limit(ROWS_SHOWN);
   return rows.map((row) => {
@@ -116,6 +129,7 @@ async function readAskRows(database: Database, now: Date): Promise<AdminAskRow[]
       helperCount: Number(row.helperCount ?? 0),
       offerCount: Number(row.offerCount ?? 0),
       answerCount: Number(row.answerCount ?? 0),
+      replyCount: Number(row.answerCount ?? 0),
       status,
       isPinned: row.pinnedAt !== null,
       canClose: row.closedAt === null,

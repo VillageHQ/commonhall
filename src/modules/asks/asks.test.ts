@@ -37,7 +37,7 @@ import {
   ownAsksSchema,
 } from "@/modules/asks/contract";
 import { asksManifest } from "@/modules/asks/manifest";
-import { ask, askOffer, askTally } from "@/modules/asks/schema";
+import { ask, askAnswer, askOffer, askTally } from "@/modules/asks/schema";
 import { readAdminAsks } from "@/shell/admin-asks";
 import { ASK_MAXIMUM_PER_MINUTE, ASK_POSTING_KINDS } from "@/modules/asks/limits";
 import { conversation, directMessage } from "@/modules/messages/schema";
@@ -46,7 +46,7 @@ import { messagesManifest } from "@/modules/messages/manifest";
 import { toConversationPair } from "@/modules/messages/rules-conversation-pair";
 import { AUDIT_ACTIONS } from "@/platform/audit/actions";
 import { adminAuditEntry } from "@/platform/audit/schema";
-import { readOpenOwnPosts } from "@/modules/asks/reads-board";
+import { readAskDetail, readOpenOwnPosts } from "@/modules/asks/reads-board";
 import { user } from "@/platform/database/auth-schema";
 import { saveModuleState } from "@/platform/modules/enablement";
 import { saveSettings } from "@/platform/settings/store";
@@ -1261,6 +1261,32 @@ describe("asks", () => {
 
       expect(page.rows.find(({ id }) => id === askId)?.answerCount).toBe(0);
       expect(page.noHelp.map(({ id }) => id)).toEqual([askId]);
+    });
+
+    // Repair round on PR #136: Admin › Asks said "3 replies" where the ask's page said "2 answers", because "I can help"
+    // leaves both a public line and a private offer, and the admin row added the two.
+    it("counts an ask's answers as the ask's page does", async () => {
+      const askId = await createAsk(asker, { title: "Counted the same way" });
+      await database.insert(askAnswer).values({ askId, authorId: helper.userId, body: "I can help with this.", kind: "done_myself" });
+      await database.insert(askOffer).values({ askId, helperId: helper.userId, note: "Happy to." });
+      await call(postAnswer, bystander, { askId, body: "Try the trade group." });
+
+      const page = await readAdminAsks(database);
+      const shown = await readAskDetail(database, { viewerId: admin.userId, askId });
+
+      expect(shown?.answers).toHaveLength(2);
+      expect(page.rows.find(({ id }) => id === askId)?.replyCount).toBe(2);
+    });
+
+    // Repair round on PR #136: a removed or locked member's ask still showed as Open under "No help yet".
+    it("leaves out a removed or locked member's asks, as the board and the partner report do", async () => {
+      const askId = await createAsk(asker, { title: "By a member who was locked" });
+      await database.update(user).set({ banned: true, banExpires: new Date(Date.now() + DAY_MS) }).where(eq(user.id, asker.userId));
+
+      const page = await readAdminAsks(database);
+
+      expect(page.rows.map(({ id }) => id)).not.toContain(askId);
+      expect(page.noHelp.map(({ id }) => id)).not.toContain(askId);
     });
 
     it("lists reported asks once each, and the pinned ones", async () => {
