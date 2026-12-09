@@ -7,6 +7,7 @@ export type TextSegment =
   | { kind: typeof TEXT_SEGMENTS.link; text: string; href: string };
 
 const ALLOWED_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:"]);
+const SECURE_PROTOCOLS: ReadonlySet<string> = new Set(["https:"]);
 const LINK_CANDIDATE = /(?<![\p{L}\p{N}:/.@_-])https?:\/\/[^\s<>"'`\p{Cc}\p{Cf}]+/giu;
 const TRAILING_PUNCTUATION: ReadonlySet<string> = new Set([".", ",", ";", ":", "!", "?", "*", "_", "~"]);
 const MATCHING_OPENERS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
@@ -43,11 +44,11 @@ function trimLinkEnd(candidate: string) {
   return candidate.slice(0, end);
 }
 
-function toSafeHref(linkText: string) {
+function toSafeHref(linkText: string, protocols: ReadonlySet<string>) {
   if (linkText.length > MAXIMUM_LINK_LENGTH) return null;
   try {
     const url = new URL(linkText);
-    if (!ALLOWED_PROTOCOLS.has(url.protocol) || !url.hostname) return null;
+    if (!protocols.has(url.protocol) || !url.hostname) return null;
     if (url.username || url.password) return null;
     return url.href;
   } catch {
@@ -55,14 +56,16 @@ function toSafeHref(linkText: string) {
   }
 }
 
-export function splitIntoSegments(rawText: string) {
+// `isHttpsOnly`: only https links become links (asks); an http address stays plain text.
+export function splitIntoSegments(rawText: string, { isHttpsOnly = false }: { isHttpsOnly?: boolean } = {}) {
+  const protocols = isHttpsOnly ? SECURE_PROTOCOLS : ALLOWED_PROTOCOLS;
   const text = removeBidiControls(rawText);
   const segments: TextSegment[] = [];
   let position = 0;
 
   for (const match of text.matchAll(LINK_CANDIDATE)) {
     const linkText = trimLinkEnd(match[0]);
-    const href = toSafeHref(linkText);
+    const href = toSafeHref(linkText, protocols);
     if (!href) continue;
 
     if (match.index > position) segments.push({ kind: TEXT_SEGMENTS.text, text: text.slice(position, match.index) });

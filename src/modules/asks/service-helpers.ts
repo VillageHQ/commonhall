@@ -107,7 +107,7 @@ function mergeHelpers(authorId: string, lookup: PathLookup | null, wordHelpers: 
   return [...drafts.values()];
 }
 
-type AskForEmail = { id: string; title: string; authorName: string; targetText: string | null; targetCompany: string | null; targetName: string | null };
+type AskForEmail = { id: string; title: string; detail?: string | null; authorName: string; targetText: string | null; targetCompany: string | null; targetName: string | null };
 
 export const HELPER_REPLY_LINES = {
   on: "Or reply to this email: your reply shows under the ask, from you. Start it with HELP if you know someone.",
@@ -115,12 +115,15 @@ export const HELPER_REPLY_LINES = {
 } as const;
 
 const SUBJECT_ASK_LENGTH = 70;
+const LINE_BREAK = /\r?\n/;
 
 // Commonhall's askForHelp, word for word, as plain text.
 export function renderHelperEmail(environment: Environment, branding: EmailBranding, routed: AskForEmail, helper: { name: string } & HelperReasonLine, canReply: boolean) {
   const authorName = toSingleLine(removeBidiControls(routed.authorName));
   const author = readFirstName(authorName);
   const title = toSingleLine(removeBidiControls(routed.title));
+  // The details, quoted line by line under the ask's line, as the ask's page shows them.
+  const detailLines = (routed.detail ? removeBidiControls(routed.detail).split(LINE_BREAK) : []).map(toSingleLine).filter(Boolean);
   const who = describeAskWho(routed);
   const link = `${resolveAppUrl(environment)}${toAskPage(routed.id)}`;
   const text = [
@@ -129,6 +132,7 @@ export function renderHelperEmail(environment: Environment, branding: EmailBrand
     `${authorName} posted an ask in ${branding.name}:`,
     "",
     `  ${title}`,
+    ...(detailLines.length > 0 ? ["", ...detailLines.map((line) => `  ${line}`)] : []),
     ...(who ? ["", `Trying to reach: ${who}`] : []),
     "",
     `Why you: ${describeWhyYou(helper)}`,

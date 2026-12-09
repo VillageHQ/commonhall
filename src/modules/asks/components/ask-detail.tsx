@@ -9,6 +9,7 @@ import { Pill } from "@/components/ui/pill";
 import { ASK_ANSWER_KINDS, ASK_KINDS, ASK_STATES, describeAgo, describeAnswerCount, describeCanHelp, describeHelperLine, ASKS_PAGE, type AskMember } from "../contract";
 import type { AskDetail as AskDetailData, PostAnswer, PostHelper } from "../reads-board";
 import { AnswerForm, AskViaButton, HelpForm, RenewButton, ReportLink, StatusButtons } from "./ask-detail-forms";
+import { AskText } from "./ask-text";
 import { MarkAnswersRead } from "./mark-answers-read";
 import { AskConsent, CompanyMark, describeAbout, ICON, MemberAvatar, PostStatusPill } from "./post-parts";
 
@@ -111,7 +112,9 @@ function AnswerRow({ answer, now, canReport }: { answer: PostAnswer; now: Date; 
           <small> {describeAgo(answer.createdAt, now)}</small>
         </div>
       </div>
-      <p>{answer.body}</p>
+      <p>
+        <AskText text={answer.body} />
+      </p>
       {answer.privateNote ? (
         <p className="fh-privnote">
           <Lock {...ICON} />
@@ -163,7 +166,14 @@ export function AskDetail({ detail, viewer, isViewerAdmin, flash, now }: AskDeta
           {[post.author.company, describeAgo(post.createdAt, now)].filter(Boolean).join(" · ")}
         </span>
       </div>
-      <h1 className="fh-askbody">{post.body}</h1>
+      <h1 className="fh-askbody">
+        <AskText text={post.body} />
+      </h1>
+      {post.detail ? (
+        <p className="ak-detail ak-detail-page">
+          <AskText text={post.detail} />
+        </p>
+      ) : null}
       <div className="fh-tags" style={{ marginTop: 12 }}>
         {isAsk && isOpen ? null : <PostStatusPill kind={post.kind} state={post.state} />}
         {isAsk && post.who ? (
