@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 
 import { splitIntoSegments, TEXT_SEGMENTS } from "@/platform/text/post-text";
 
+import "./ask-text.css";
+
 const LINK_RELATIONSHIP = "noopener noreferrer";
 
 // A link someone typed into an ask, its details or an answer: https only, a new tab, no opener. React escapes the

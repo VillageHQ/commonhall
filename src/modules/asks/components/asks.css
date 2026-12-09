@@ -352,27 +352,6 @@ html[data-keyboard] .ak-sheet .fh-bsheet-foot {
   text-decoration: underline;
 }
 
-/* A link typed into an ask, its details or an answer: underlined, so it reads as a link inside the text. */
-.ak-body a.ak-typed-link,
-a.ak-typed-link {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  overflow-wrap: anywhere;
-}
-
-/* The ask's details under its line: on the card (inside the 4-line clamp) and on its page. */
-.ak-detail {
-  color: var(--graphite);
-  white-space: pre-line;
-}
-
-.ak-detail-page {
-  margin-top: 10px;
-  font: 400 16px/24px var(--sans);
-  overflow-wrap: anywhere;
-}
-
 .ak-clamp {
   display: -webkit-box;
   -webkit-box-orient: vertical;
