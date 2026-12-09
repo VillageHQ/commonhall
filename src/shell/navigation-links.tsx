@@ -180,7 +180,7 @@ function MoreTab({ items, badges, isCurrent, index }: MoreTabProps) {
       isOpen={isOpen}
       onOpen={() => setIsOpen(true)}
       onClose={close}
-      className="fh-menu-sheet"
+      className="fh-menu-sheet fh-more-sheet"
       title="More"
       trigger={
         <button type="button" data-slot="more-tab" data-index={index} aria-current={isCurrent ? "page" : undefined} aria-haspopup="dialog" className="fh-tab-more">

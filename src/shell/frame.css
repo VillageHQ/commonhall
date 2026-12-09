@@ -168,6 +168,13 @@
     stroke-width: 2;
   }
 
+  /* The More sheet stops above the bar, so no row sits where the finger just was: a second tap on More lands on the
+     scrim and closes the sheet instead of opening the sheet's last row. */
+  .fh-more-sheet {
+    bottom: var(--tab-total);
+    max-height: calc(85dvh - var(--tab-total));
+  }
+
   /* While another tab is pressed the lit More lets go, like a link. */
   .fh-tabbar[data-pressing] .fh-tab-more[aria-current="page"] {
     color: var(--graphite);
