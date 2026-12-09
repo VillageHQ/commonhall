@@ -8,7 +8,11 @@ export { DNS_CHECK_STATUSES };
 // record is there, what was found, and the record to add when it isn't. The resolver is passed in, so tests use a stub
 // and never touch real DNS.
 
-export type TxtResolver = { resolveTxt: (name: string) => Promise<string[][]>; resolveMx?: (name: string) => Promise<{ exchange: string; priority: number }[]> };
+export type TxtResolver = {
+  resolveTxt: (name: string) => Promise<string[][]>;
+  resolveMx?: (name: string) => Promise<{ exchange: string; priority: number }[]>;
+  resolveCname?: (name: string) => Promise<string[]>;
+};
 
 // What Set up › Mail adds: the DKIM selector the mail service signs with, and the subdomain replies come back to.
 export type DnsCheckOptions = { dkimSelector?: string; replyDomain?: string | null };
@@ -18,6 +22,9 @@ const NOT_FOUND_CODES = new Set(["ENODATA", "ENOTFOUND", "ENONAME", "NXDOMAIN"])
 const MAXIMUM_SHOWN_LENGTH = 80;
 // Resend sends from a "send." subdomain through Amazon SES, and signs with the "resend" DKIM selector.
 const RESEND_SPF_INCLUDE = "amazonses.com";
+// Resend's newer setup ("Forge"): send.<domain> is a CNAME to its own servers (send.forge.rmta.net), whose SPF lists
+// ip4 ranges instead. The SPF only counts as Resend's when the name really points there.
+const RESEND_SENDING_HOST = /(^|\.)rmta\.net\.?$/i;
 const SPF_START = /^v=spf1\b/i;
 const DMARC_START = /^v=DMARC1\b/i;
 const DKIM_KEY = /(^|;)\s*p=[A-Za-z0-9+/=]{20,}/;
@@ -70,6 +77,17 @@ function couldNotLook(key: DnsCheckLine["key"], label: string, name: string, rea
   return { key, label, status: DNS_CHECK_STATUSES.unknown, found: `We couldn't look up ${name} (${reason}). Try again in a minute.`, toAdd };
 }
 
+// The Resend host send.<domain> is a CNAME to, or null (no CNAME, a lookup failure, or another host).
+async function readResendCname(resolver: TxtResolver, name: string) {
+  if (!resolver.resolveCname) return null;
+  try {
+    const targets = await withTimeout(resolver.resolveCname(name));
+    return targets.find((target) => RESEND_SENDING_HOST.test(target)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function checkSpf(resolver: TxtResolver, domain: string): Promise<DnsCheckLine> {
   const name = `send.${domain}`;
   const toAdd: DnsRecord = { type: "TXT", name, value: `v=spf1 include:${RESEND_SPF_INCLUDE} ~all` };
@@ -81,6 +99,8 @@ async function checkSpf(resolver: TxtResolver, domain: string): Promise<DnsCheck
   }
   const [record] = records;
   if (!record) return { key: "spf", label: "SPF", status: DNS_CHECK_STATUSES.missing, found: `No SPF record on ${name}.`, toAdd };
+  const resendHost = record.toLowerCase().includes(`include:${RESEND_SPF_INCLUDE}`) ? null : await readResendCname(resolver, name);
+  if (resendHost) return { key: "spf", label: "SPF", status: DNS_CHECK_STATUSES.ok, found: `${name} points at Resend (${resendHost}): ${shorten(record)}`, toAdd: null };
   if (!record.toLowerCase().includes(`include:${RESEND_SPF_INCLUDE}`)) {
     return { key: "spf", label: "SPF", status: DNS_CHECK_STATUSES.missing, found: `${name} has SPF, but not Resend's: ${shorten(record)}`, toAdd };
   }
