@@ -139,6 +139,25 @@ describe("Commonhall's asks and Today", () => {
     });
   });
 
+  // The pilot list (go-live): a public answer on an ask didn't tell the asker; only "I can help" did.
+  describe("a public answer", () => {
+    it("tells the asker by email, once, and never the asker about their own answer", async () => {
+      const askId = await post(amara, { title: ASK });
+
+      expect((await call(postAnswer, priya, { askId, body: "Try the kiln makers' trade group." })).status).toBe(OK_STATUS);
+      expect((await call(postAnswer, priya, { askId, body: "Try the kiln makers' trade group." })).status).toBe(OK_STATUS);
+      expect((await call(postAnswer, amara, { askId, body: "Thanks, I'll look." })).status).toBe(OK_STATUS);
+
+      const emails = await database.select({ to: emailOutbox.toEmail, subject: emailOutbox.subject }).from(emailOutbox).where(eq(emailOutbox.kind, "ask_answered"));
+      expect(emails).toEqual([{ to: amara.email, subject: "Priya answered your ask" }]);
+      await vi.waitFor(() => {
+        const sent = resend.state.emails.map(({ body }) => body as { subject: string; text: string }).find(({ subject }) => subject === "Priya answered your ask");
+        expect(sent?.text).toContain("Try the kiln makers' trade group.");
+        expect(sent?.text).toContain(`${APP_URL}/asks/${askId}`);
+      });
+    });
+  });
+
   describe("the words", () => {
     it("writes the helper email word for word as Commonhall", () => {
       const email = renderHelperEmail(

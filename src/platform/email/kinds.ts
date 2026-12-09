@@ -36,6 +36,7 @@ export const EMAIL_KINDS = {
   connectNudge: "connect_nudge",
   askHelper: "ask_helper",
   askHelpOffered: "ask_help_offered",
+  askAnswered: "ask_answered",
   partnerReport: "partner_report",
   emailTest: "email_test",
   introThread: "intro_thread",
@@ -68,6 +69,8 @@ const TOPIC_BY_KIND: Record<EmailKind, EmailTopic | null> = {
   [EMAIL_KINDS.askHelper]: EMAIL_TOPICS.asks,
   // To the asker when a member says "I can help": the answer to their own ask, like an intro update.
   [EMAIL_KINDS.askHelpOffered]: null,
+  // To the asker when a member answers their ask in public: like an offer, the answer to their own ask.
+  [EMAIL_KINDS.askAnswered]: null,
   // Sent by an admin to people outside the community, who have no member switch. The send itself skips addresses that bounced.
   [EMAIL_KINDS.partnerReport]: null,
   // An admin's "Send a test to me" from Settings.
