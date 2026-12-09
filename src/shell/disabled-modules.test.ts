@@ -150,6 +150,7 @@ describe("the shell with modules off", () => {
         networkProgress: await readNetworkProgress(database, session),
         communityName: "Northwind",
         isCardFilled: true,
+        hasBookingLink: true,
         confirmationCopy: describeEmailConfirmation("Northwind", false),
       });
 
