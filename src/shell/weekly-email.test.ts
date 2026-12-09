@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { eq, sql } from "drizzle-orm";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST as postResendWebhook } from "@/app/api/email/resend-webhook/route";
@@ -502,6 +503,31 @@ ${HELP_NOTE}`;
 
       expect(response.status).toBe(303);
       expect(response.headers.get("location")).toBe(`/weekly?token=${encodeURIComponent(token)}&result=done`);
+    });
+
+    // The pilot list (go-live): the answer page showed no "done" after an answer was saved.
+    it.each([
+      ["skip", "Done. This ask won&#x27;t come up for you again."],
+      ["help", "Your offer is on its way. The asker can see your note."],
+    ])("shows 'Done' on the page it goes back to, after %s", async (action, doneWords) => {
+      const { hana } = await seedCommunity();
+      await runWeeklyEmails(database, environment(), { now });
+      const [row] = await database.select({ id: weeklyEmail.id }).from(weeklyEmail).where(eq(weeklyEmail.memberId, hana));
+      const token = await createItemToken(database, environment(), { weeklyEmailId: row?.id ?? "", itemNumber: 1, action });
+      const response = await postWeeklyAnswer(
+        new Request(`${APP_URL}/api/email/weekly-answer?token=${encodeURIComponent(token)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: "words=Happy+to+help",
+        }),
+      );
+      const back = new URL(response.headers.get("location") ?? "", APP_URL);
+
+      const { default: WeeklyAnswerPage } = await import("@/app/weekly/page");
+      const html = renderToStaticMarkup(await WeeklyAnswerPage({ searchParams: Promise.resolve(Object.fromEntries(back.searchParams)) }));
+
+      expect(html).toContain(">Done</h1>");
+      expect(html).toContain(doneWords);
     });
   });
 
