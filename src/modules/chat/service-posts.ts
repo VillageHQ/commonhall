@@ -4,6 +4,7 @@ import { and, eq, isNotNull, sql } from "drizzle-orm";
 
 import type { Database } from "@/platform/database/client";
 import type { Environment } from "@/platform/environment";
+import { logError } from "@/platform/observability/route-logging";
 
 import { CHAT_KINDS, CHAT_LIMITS, CHAT_POST_STATUSES, type ChatKind } from "./contract";
 import { chatConnection, chatPost } from "./schema";
@@ -49,6 +50,19 @@ async function finishPost(database: Database, kind: ChatKind, ref: string, error
     .where(and(eq(chatPost.kind, kind), eq(chatPost.ref, ref)));
 }
 
+const UNEXPECTED_FAILURE = "Posting failed unexpectedly. It is tried again at the next run.";
+
+// One item to one channel. Anything unexpected (a network error, a post that can't be written) fails this item only,
+// so the items after it still go out; the ledger keeps it for a retry.
+async function sendOne(database: Database, environment: Environment, kind: ChatKind, item: ChatItem) {
+  try {
+    return await sendToChannel(database, environment, kind, item.compose(kind));
+  } catch (error) {
+    logError("chat-post-unexpected", error);
+    return { error: UNEXPECTED_FAILURE, isRefused: false };
+  }
+}
+
 // Each item to each posting channel, once. A refused token stops that channel until the admin pastes a new one.
 export async function postChatItems(database: Database, environment: Environment, items: readonly ChatItem[]) {
   const outcomes: PostOutcome[] = [];
@@ -58,9 +72,11 @@ export async function postChatItems(database: Database, environment: Environment
         outcomes.push({ kind, ref: item.ref, result: "skipped" });
         continue;
       }
-      const { error, isRefused } = await sendToChannel(database, environment, kind, item.compose(kind));
+      const { error, isRefused } = await sendOne(database, environment, kind, item);
       await finishPost(database, kind, item.ref, error);
       outcomes.push({ kind, ref: item.ref, result: error ? "failed" : "sent" });
+      // Each failed post is one log line (the tool and the item, never the words), so a stuck channel is visible.
+      if (error) logError("chat-post", new Error(`${kind} ${item.ref}: ${error}`));
       if (isRefused) break;
     }
   }
