@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { BackLink } from "@/components/page-header";
+import { Note } from "@/components/ui/note";
 import { requireMember } from "@/platform/auth/session";
 import { readBrandingForPage } from "@/platform/branding/branding";
 import { PAGE_TITLES } from "@/platform/branding/page-metadata";
@@ -51,6 +52,21 @@ export default modulePage(networkManifest, async function SearchAskPage({ search
     readAskAllowance(database, member.id),
     readBrandingForPage(),
   ]);
+  if (ask && "refusal" in ask) {
+    return (
+      <>
+        <BackLink href={back}>Back to results</BackLink>
+        <div className="fh-narrow">
+          <h1 className="fh-h1" style={{ marginTop: 14 }}>
+            You can&apos;t ask for this intro yet
+          </h1>
+          <Note kind="needs" style={{ marginTop: 14 }}>
+            {ask.refusal}
+          </Note>
+        </div>
+      </>
+    );
+  }
   if (!ask || !connector) redirect(back);
 
   const connectorFirst = connector.name.split(" ")[0] ?? connector.name;
