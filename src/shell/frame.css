@@ -115,6 +115,66 @@
   }
 }
 
+/* The More tab (restore-tabs): a button drawn like the bar's links (parts.css styles only its <a>), lit while a room it
+   holds is the page shown. */
+.fh-tab-more {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--graphite);
+  font: 500 11px/14px var(--sans);
+  cursor: pointer;
+}
+
+.fh-tab-more svg {
+  transition: transform 0.12s var(--ease);
+}
+
+.fh-tab-more:active svg {
+  transform: scale(0.9);
+}
+
+.fh-tab-more[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.fh-tab-more[aria-current="page"] svg {
+  stroke-width: 2;
+}
+
+@media (max-width: 999.98px) {
+  .fh-tab-more {
+    justify-content: flex-start;
+    min-height: calc(var(--tab-h) - 1px);
+    padding: 9px 2px 6px;
+    font: 500 11px/13px var(--sans);
+  }
+
+  .fh-tab-more svg {
+    width: 24px;
+    height: 24px;
+    stroke-width: 1.5;
+  }
+
+  .fh-tab-more[aria-current="page"] svg {
+    stroke-width: 2;
+  }
+
+  /* While another tab is pressed the lit More lets go, like a link. */
+  .fh-tabbar[data-pressing] .fh-tab-more[aria-current="page"] {
+    color: var(--graphite);
+    font-weight: 500;
+  }
+}
+
 /* In the store app the native tab bar (ui-polish Part 7, mobile/src/lib/tabs.ts) hides this bar itself with
    `visibility` and reads its `display` to know when to hide its own, and sets --tab-h to its own height: no rule here. */
 

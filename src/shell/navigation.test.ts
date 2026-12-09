@@ -13,7 +13,6 @@ import {
   describeNavigationBadge,
   isNavigationItemActive,
   MEMBER_KEYS,
-  MENU_PLACES,
   NAVIGATION_BADGES,
   readConsoleKey,
   readConsoleTabKey,
@@ -25,15 +24,20 @@ import {
 const APP_GROUP = resolve(import.meta.dirname, "../app/(app)");
 
 function hasPage(href: string) {
-  const directory = resolve(APP_GROUP, `.${href}`);
+  const directory = resolve(APP_GROUP, `.${href.split("?")[0]}`);
   return readdirSync(directory).includes("page.tsx") && statSync(directory).isDirectory();
 }
 
 const MEMBER_ITEMS = selectNavigationItems(NAVIGATION_SECTIONS.primary, false);
 const ALL_ON = ["members", "admin", "voice", "asks", "messages", "intros", "network", "job-board", "perks", "library", "feed", "chat"];
 
+// The phone bar's own slots (the items with a tabLabel); the rest open from its More tab.
 function readTabs(enabledIds: readonly string[]) {
-  return selectNavigationItems(NAVIGATION_SECTIONS.primary, false, new Set(enabledIds)).flatMap(({ tabLabel, place }) => (tabLabel && place === MENU_PLACES.tab ? [tabLabel] : []));
+  return selectNavigationItems(NAVIGATION_SECTIONS.primary, false, new Set(enabledIds)).flatMap(({ tabLabel }) => (tabLabel ? [tabLabel] : []));
+}
+
+function readMore(enabledIds: readonly string[]) {
+  return selectNavigationItems(NAVIGATION_SECTIONS.primary, false, new Set(enabledIds)).flatMap(({ tabLabel, label }) => (tabLabel ? [] : [label]));
 }
 
 describe("the navigation", () => {
@@ -43,19 +47,27 @@ describe("the navigation", () => {
     }
   });
 
-  it("gives a member five tabs, Rooms first", () => {
+  it("lists a member's ten rooms in order, Rooms first", () => {
+    expect(MEMBER_ITEMS.map(({ label }) => label)).toEqual(["Rooms", "Today", "Asks", "People", "Inbox", "Intros", "Feed", "Jobs", "Perks", "Library"]);
+  });
+
+  it("gives the first five a slot on the phone bar and opens the rest from More", () => {
     expect(readTabs(ALL_ON)).toEqual(["Rooms", "Today", "Asks", "People", "Inbox"]);
+    expect(readMore(ALL_ON)).toEqual(["Intros", "Feed", "Jobs", "Perks", "Library"]);
   });
 
-  it("puts Jobs, Perks, Library and Feed under the avatar's More", () => {
-    expect(MEMBER_ITEMS.filter(({ place }) => place === MENU_PLACES.more).map(({ label }) => label)).toEqual(["Jobs", "Perks", "Library", "Feed"]);
+  it("points Intros at its own page, with its own count", () => {
+    const intros = MEMBER_ITEMS.find(({ key }) => key === MEMBER_KEYS.intros);
+    expect(intros?.href).toBe(ROUTES.intros);
+    expect(intros?.badge).toBe(NAVIGATION_BADGES.intros);
   });
 
-  it("drops Rooms while it's off, and the Inbox only while Messages and Intros are both off", () => {
+  it("drops a room while its module is off: Rooms, the Inbox with Messages, Intros with Intros", () => {
     expect(readTabs(ALL_ON.filter((id) => id !== "voice"))).toEqual(["Today", "Asks", "People", "Inbox"]);
-    expect(readTabs(ALL_ON.filter((id) => id !== "messages"))).toEqual(["Rooms", "Today", "Asks", "People", "Inbox"]);
-    expect(readTabs(ALL_ON.filter((id) => id !== "intros"))).toEqual(["Rooms", "Today", "Asks", "People", "Inbox"]);
-    expect(readTabs(ALL_ON.filter((id) => id !== "messages" && id !== "intros"))).toEqual(["Rooms", "Today", "Asks", "People"]);
+    expect(readTabs(ALL_ON.filter((id) => id !== "messages"))).toEqual(["Rooms", "Today", "Asks", "People"]);
+    expect(readMore(ALL_ON.filter((id) => id !== "messages"))).toEqual(["Intros", "Feed", "Jobs", "Perks", "Library"]);
+    expect(readMore(ALL_ON.filter((id) => id !== "intros"))).toEqual(["Feed", "Jobs", "Perks", "Library"]);
+    expect(readMore(["members", "admin", "messages"])).toEqual([]);
   });
 
   it("hides the console from members", () => {
@@ -63,7 +75,7 @@ describe("the navigation", () => {
   });
 
   it("lists the six console items for admins, five of them phone tabs", () => {
-    const items = selectNavigationItems(NAVIGATION_SECTIONS.admin, true).filter(({ place }) => place === MENU_PLACES.tab);
+    const items = selectNavigationItems(NAVIGATION_SECTIONS.admin, true);
 
     expect(items.map(({ label }) => label)).toEqual(["Home", "Members", "Asks & intros", "Announce", "Report", "Set up"]);
     expect(items.map(({ href }) => href)).toEqual(["/admin", "/admin/members", "/admin/asks", "/admin/announcements", "/admin/report", "/admin/settings"]);
@@ -75,7 +87,7 @@ describe("the navigation", () => {
     const withNeither = selectNavigationItems(NAVIGATION_SECTIONS.admin, true, new Set(["members", "admin"]));
 
     expect(withIntros.find(({ key }) => key === CONSOLE_KEYS.asks)?.href).toBe(ROUTES.adminIntroLog);
-    expect(withNeither.filter(({ place }) => place === MENU_PLACES.tab).map(({ label }) => label)).toEqual(["Home", "Members", "Announce", "Report", "Set up"]);
+    expect(withNeither.map(({ label }) => label)).toEqual(["Home", "Members", "Announce", "Report", "Set up"]);
   });
 
   describe("which item a page lights", () => {
@@ -88,8 +100,6 @@ describe("the navigation", () => {
       expect(isNavigationItemActive(ROUTES.admin, `${ROUTES.admin}-other`)).toBe(false);
     });
 
-    const TABS = MEMBER_ITEMS.filter(({ place }) => place === MENU_PLACES.tab);
-
     it.each([
       [ROUTES.today, MEMBER_KEYS.today],
       [ROUTES.people, MEMBER_KEYS.people],
@@ -98,15 +108,17 @@ describe("the navigation", () => {
       [ROUTES.editCard, null],
       [ROUTES.yourData, null],
       [ROUTES.alerts, null],
-      ["/jobs/yours", null],
-      ["/library", null],
+      ["/jobs/yours", MEMBER_KEYS.jobs],
+      ["/library", MEMBER_KEYS.library],
       ["/inbox/123", MEMBER_KEYS.inbox],
       [ROUTES.newMessage, MEMBER_KEYS.inbox],
-      ["/intros/abc", MEMBER_KEYS.inbox],
+      [ROUTES.intros, MEMBER_KEYS.intros],
+      ["/intros/abc", MEMBER_KEYS.intros],
+      [ROUTES.introAsk, MEMBER_KEYS.intros],
       ["/rooms/abc", MEMBER_KEYS.rooms],
       [ROUTES.welcome, null],
-    ])("%s lights the %s tab", (pathname, tabKey) => {
-      expect(readMemberTabKey(pathname, TABS)).toBe(tabKey);
+    ])("%s lights the %s item", (pathname, tabKey) => {
+      expect(readMemberTabKey(pathname, MEMBER_ITEMS)).toBe(tabKey);
     });
 
     it("lights My profile's item for its pages", () => {

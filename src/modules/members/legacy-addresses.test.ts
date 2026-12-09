@@ -46,13 +46,12 @@ describe("the round-6 member addresses", () => {
     ["/search", "/people"],
     ["/network", "/people"],
     ["/search/ask", "/people"],
-    ["/intros", "/inbox?show=intros"],
   ])("%s moves for good to %s", async (path, destination) => {
     expect(await resolveRedirect(path)).toEqual({ destination, permanent: true });
   });
 
   it("keeps the one-step intro ask from a network search, and the pages that stay", async () => {
     expect(await resolveRedirect("/search/ask", { target: "rosa", via: "m1" })).toBeNull();
-    for (const path of ["/search/candidates", "/ask", "/people", "/inbox", "/intros/new", "/intros/abc"]) expect(await resolveRedirect(path)).toBeNull();
+    for (const path of ["/search/candidates", "/ask", "/people", "/inbox", "/intros", "/intros/new", "/intros/abc"]) expect(await resolveRedirect(path)).toBeNull();
   });
 });

@@ -20,14 +20,16 @@ export const NAVIGATION_BADGES = {
 
 export type NavigationBadgeCounts = Partial<Record<string, number>>;
 
-// Round 6 (.ai/features/simplify-round6/SPEC.md): five member tabs, the same on the phone and in the sidebar, and
-// the avatar menu for the rest. A key names the item, so a page can light an item it isn't (a member's profile lights People).
+// The tabs are back (.ai/features/restore-tabs/SPEC.md): every room is a menu item, the same in the sidebar and on
+// the phone, where the first five have a slot in the bar and the rest open from its More tab. A key names the item,
+// so a page can light an item it isn't (a member's profile lights People).
 export const MEMBER_KEYS = {
   rooms: "rooms",
   today: "today",
   asks: "asks",
   people: "people",
   inbox: "inbox",
+  intros: "intros",
   jobs: "jobs",
   perks: "perks",
   library: "library",
@@ -44,19 +46,13 @@ export const CONSOLE_KEYS = {
   setup: "setup",
 } as const;
 
-// Where an item shows: the menu (the sidebar, and the phone bar for those with a tabLabel), or the avatar menu's "More".
-export const MENU_PLACES = { tab: "tab", more: "more" } as const;
-
-export type MenuPlace = (typeof MENU_PLACES)[keyof typeof MENU_PLACES];
-
 export type ShellNavigationItem = {
   key: string;
   label: string;
   href: string;
   icon: ReactNode;
-  // The shorter label on the phone tab bar; every tab has one.
+  // The shorter label on the phone tab bar: an item with one has a slot there, the rest open from the bar's More tab.
   tabLabel?: string;
-  place: MenuPlace;
   badge?: string;
   isFullPageLoad?: boolean;
 };
@@ -125,11 +121,11 @@ const MEMBER_PAGES_OF: readonly (readonly [string, string])[] = [
   [ROUTES.people, MEMBER_KEYS.people],
   [ROUTES.searchPages, MEMBER_KEYS.people],
   [ROUTES.newMessage, MEMBER_KEYS.inbox],
-  [ROUTES.intros, MEMBER_KEYS.inbox],
+  [ROUTES.intros, MEMBER_KEYS.intros],
 ];
 
 // Which member item a page lights: the longest menu address the page sits under. My profile and its pages light
-// nothing on the tabs (the avatar opens them); a member's profile and Find candidates light People; an intro lights Inbox.
+// nothing on the tabs (the avatar opens them); a member's profile and Find candidates light People; an intro lights Intros.
 export function readMemberKey(pathname: string, items: readonly ItemPlace[]) {
   const page = MEMBER_PAGES_OF.find(([href]) => isUnder(pathname, href));
   if (page) return page[1];
@@ -137,10 +133,10 @@ export function readMemberKey(pathname: string, items: readonly ItemPlace[]) {
   return matches.sort((first, second) => second.href.length - first.href.length)[0]?.key ?? null;
 }
 
-// The tab a page lights: only the five tabs light; Jobs, Perks, Library, Feed and My profile light none.
-export function readMemberTabKey(pathname: string, items: readonly (ItemPlace & { place: MenuPlace })[]) {
+// The item a page lights on the phone bar: a menu item (one without a slot lights More); My profile's pages light none.
+export function readMemberTabKey(pathname: string, items: readonly ItemPlace[]) {
   const key = readMemberKey(pathname, items);
-  return items.some((item) => item.key === key && item.place === MENU_PLACES.tab) ? key : null;
+  return items.some((item) => item.key === key) ? key : null;
 }
 
 export function describeBadge(count: number) {

@@ -106,7 +106,6 @@ export const nextConfig = {
     { source: "/directory", destination: "/people", permanent: true },
     { source: "/search", destination: "/people", permanent: true },
     { source: "/search/ask", missing: [{ type: "query", key: "target" }], destination: "/people", permanent: true },
-    { source: "/intros", destination: "/inbox?show=intros", permanent: true },
     // Part 2 (member screens):
     // The library's leaderboard became its "Top" sort (LIBRARY_TOP_PAGE); ?period= is ignored there.
     { source: "/library/leaderboard", destination: "/library?sort=top", permanent: true },

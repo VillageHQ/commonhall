@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ASK_API_ROUTES } from "@/modules/asks/contract";
 import { introsManifest } from "@/modules/intros/manifest";
@@ -58,6 +58,11 @@ function readNames(label: string) {
   return Array.from(screen.getByRole("navigation", { name: label }).querySelectorAll("a"), (link) => link.textContent);
 }
 
+// The sheets (the More tab's, the avatar menu's) ask the window's width; jsdom has no matchMedia.
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+});
+
 afterEach(() => {
   endPress();
   cleanup();
@@ -65,25 +70,68 @@ afterEach(() => {
   location.pathname = ROUTES.feed;
 });
 
+function readMoreTab() {
+  return within(screen.getByRole("navigation", { name: "Sections" })).getByRole("button", { name: /More/ });
+}
+
 describe("the phone tab bar", () => {
-  it("shows a member five tabs, Rooms first", () => {
+  it("shows a member five tabs, Rooms first, then a More tab", () => {
     renderShellPart(TabBar);
 
     expect(readNames("Sections")).toEqual(["Rooms", "Today", "Asks", "People", "Inbox"]);
+    const bar = screen.getByRole("navigation", { name: "Sections" });
+    expect(bar.dataset.count).toBe("6");
+    expect(bar.style.gridTemplateColumns).toBe("repeat(6, 1fr)");
+    expect(readMoreTab().getAttribute("data-index")).toBe("5");
   });
 
-  it("fits the tabs in equal columns", () => {
+  it("opens the rooms with no slot from More, each a row with its count", () => {
+    renderShellPart(TabBar, { badges: { "intros-waiting": 2, "intros-for-you": 1 } });
+
+    fireEvent.click(readMoreTab());
+
+    const sheet = screen.getByRole("dialog", { name: "More" });
+    const rows = within(sheet).getAllByRole("link");
+    expect(rows.map((row) => row.getAttribute("href"))).toEqual([ROUTES.intros, "/feed", "/jobs", "/perks", "/library"]);
+    expect(rows.map((row) => row.textContent)).toEqual(["Intros3", "Feed", "Jobs", "Perks", "Library"]);
+    expect(within(rows[0] as HTMLElement).getByRole("img", { name: "3 need your attention" })).toBeTruthy();
+  });
+
+  it("adds up the counts of the rooms under More on the More tab, and shows no More while every room has a slot", () => {
+    renderShellPart(TabBar, { badges: { "intros-waiting": 2, "intros-for-you": 1 } });
+    expect(within(readMoreTab()).getByRole("img", { name: "3 need your attention" }).textContent).toBe("3");
+    cleanup();
+
+    renderShellPart(TabBar, { enabledIds: ["members", "admin", "voice", "asks", "messages"] });
+    expect(readNames("Sections")).toEqual(["Rooms", "Today", "Asks", "People", "Inbox"]);
+    expect(screen.queryByRole("button", { name: /More/ })).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Sections" }).dataset.count).toBe("5");
+  });
+
+  it("lights More while a room it holds is the page shown, and moves the indicator onto it", () => {
+    location.pathname = "/jobs/yours";
+    renderShellPart(TabBar);
+
+    const bar = screen.getByRole("navigation", { name: "Sections" });
+    expect(readMoreTab().getAttribute("aria-current")).toBe("page");
+    expect(bar.querySelectorAll('a[aria-current="page"]')).toHaveLength(0);
+    expect(bar.querySelector<HTMLElement>('[data-slot="tab-indicator"]')?.style.getPropertyValue("--tab-i")).toBe("5");
+  });
+
+  it("fits the tabs in equal columns, More included", () => {
     renderShellPart(TabBar, { isAdmin: true });
 
     const bar = screen.getByRole("navigation", { name: "Sections" });
-    expect(bar.style.gridTemplateColumns).toBe("repeat(5, 1fr)");
-    expect(bar.dataset.count).toBe("5");
+    expect(bar.style.gridTemplateColumns).toBe("repeat(6, 1fr)");
+    expect(bar.dataset.count).toBe("6");
   });
 
   it("leaves out the tab of a module that is off", () => {
     renderShellPart(TabBar, { enabledIds: ["feed", "members", introsManifest.id, "admin"] });
 
-    expect(readNames("Sections")).toEqual(["Today", "People", "Inbox"]);
+    expect(readNames("Sections")).toEqual(["Today", "People"]);
+    fireEvent.click(readMoreTab());
+    expect(within(screen.getByRole("dialog", { name: "More" })).getAllByRole("link").map((row) => row.textContent)).toEqual(["Intros", "Feed"]);
   });
 
   it("gives an admin on member pages the same five tabs (the console is in the avatar menu)", () => {
@@ -121,7 +169,7 @@ describe("the phone tab bar", () => {
     const indicator = bar.querySelector<HTMLElement>('[data-slot="tab-indicator"]');
 
     expect(bar.querySelectorAll('[data-slot="tab-indicator"]')).toHaveLength(1);
-    expect(bar.style.getPropertyValue("--tab-n")).toBe("5");
+    expect(bar.style.getPropertyValue("--tab-n")).toBe("6");
     expect(indicator?.style.getPropertyValue("--tab-i")).toBe("1");
     expect(indicator?.hasAttribute("data-off")).toBe(false);
 
@@ -249,17 +297,14 @@ describe("the phone tab bar", () => {
     vi.useRealTimers();
   });
 
-  it("lights nothing on My profile or the job board", () => {
-    for (const pathname of [ROUTES.editCard, "/jobs"]) {
-      location.pathname = pathname;
-      renderShellPart(TabBar);
+  it("lights nothing on My profile", () => {
+    location.pathname = ROUTES.editCard;
+    renderShellPart(TabBar);
 
-      expect(screen.getByRole("navigation", { name: "Sections" }).querySelector("[aria-current]")).toBeNull();
-      cleanup();
-    }
+    expect(screen.getByRole("navigation", { name: "Sections" }).querySelector("[aria-current]")).toBeNull();
   });
 
-  it("lights People on a member's profile, and Inbox on an intro", () => {
+  it("lights People on a member's profile, and More on an intro (Intros has no slot)", () => {
     location.pathname = "/people/abc";
     renderShellPart(TabBar);
     expect(screen.getByRole("link", { name: "People" }).getAttribute("aria-current")).toBe("page");
@@ -267,7 +312,8 @@ describe("the phone tab bar", () => {
 
     location.pathname = "/intros/abc";
     renderShellPart(TabBar);
-    expect(screen.getByRole("link", { name: "Inbox" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Inbox" }).getAttribute("aria-current")).toBeNull();
+    expect(readMoreTab().getAttribute("aria-current")).toBe("page");
   });
 
   it("counts unread messages and the intro asks waiting for your yes on the Inbox", () => {
@@ -285,11 +331,13 @@ describe("the phone tab bar", () => {
 });
 
 describe("the sidebar", () => {
-  it("lists the same five under Members", () => {
-    renderShellPart(SidebarNavigation);
+  it("lists all ten rooms under Members, and lights Intros on an intro", () => {
+    location.pathname = "/intros/abc";
+    renderShellPart(SidebarNavigation, { badges: { "intros-waiting": 1 } });
 
     expect(screen.getByText("Members")).toBeTruthy();
-    expect(readNames("Main")).toEqual(["Rooms", "Today", "Asks", "People", "Inbox"]);
+    expect(readNames("Main")).toEqual(["Rooms", "Today", "Asks", "People", "Inbox1", "Intros1", "Feed", "Jobs", "Perks", "Library"]);
+    expect(screen.getByRole("link", { name: /Intros/ }).getAttribute("aria-current")).toBe("page");
   });
 
   it("lists the six console items under Console on console pages", () => {
@@ -338,8 +386,9 @@ describe("the avatar menu", () => {
   const MAYA = { id: "maya", name: "Maya Ortiz", email: "maya@example.com", image: null, isAdmin: true };
   const MEMBER_VIEW_ITEMS = [
     ...["My card", "Privacy", "Alerts", "Email", "Booking link", "Your network", "Our jobs", "Your data", "How you sign in"],
-    ...["Jobs", "Perks", "Library", "Feed", "Admin console", "Dark mode", "Sign out"],
+    ...["Admin console", "Dark mode", "Sign out"],
   ];
+  const MORE_ROOMS = ["Intros", "Feed", "Jobs", "Perks", "Library"];
 
   // From 1000 px: the dropdown under the member's name at the sidebar's foot.
   async function openMenu(pathname: string) {
@@ -354,7 +403,6 @@ describe("the avatar menu", () => {
   async function openSheet(pathname: string) {
     location.pathname = pathname;
     stubCounts(0);
-    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
     renderWithClient(createElement(PhoneAccountButton, { member: MAYA, navigation: buildShellNavigation(undefined, true) }));
     fireEvent.click(screen.getByRole("button", { name: "Your menu" }));
     return screen.findByRole("dialog", { name: "Maya Ortiz" });
@@ -364,13 +412,13 @@ describe("the avatar menu", () => {
     return Array.from(sheet.querySelectorAll(".fh-menu-row"), (row) => row.textContent?.replace(/(On|Off)$/, ""));
   }
 
-  it("holds the Settings list, More, the console, Dark mode and Sign out", async () => {
+  it("holds the Settings list, the console, Dark mode and Sign out, with no More (every room is a tab)", async () => {
     const menu = await openMenu(ROUTES.today);
     const items = Array.from(menu.querySelectorAll("[role^='menuitem']"), (item) => item).map((item) => item.textContent?.replace(/(On|Off)$/, ""));
 
     expect(items).toEqual(MEMBER_VIEW_ITEMS);
     expect(within(menu).getByText("Settings")).toBeTruthy();
-    expect(within(menu).getByText("More")).toBeTruthy();
+    expect(within(menu).queryByText("More")).toBeNull();
     expect(within(menu).getByRole("menuitem", { name: "Alerts" }).getAttribute("href")).toBe(ROUTES.alerts);
   });
 
@@ -388,7 +436,7 @@ describe("the avatar menu", () => {
 
     expect(readSheetRows(sheet)).toEqual([...MEMBER_VIEW_ITEMS, "Source code (AGPL-3.0)"]);
     expect(within(sheet).getByRole("heading", { name: "Settings" })).toBeTruthy();
-    expect(within(sheet).getByRole("heading", { name: "More" })).toBeTruthy();
+    expect(within(sheet).queryByRole("heading", { name: "More" })).toBeNull();
     expect(within(sheet).getByRole("link", { name: "Alerts" }).getAttribute("href")).toBe(ROUTES.alerts);
     expect(within(sheet).getByRole("link", { name: /Source code/ }).getAttribute("href")).toBe(SOURCE_CODE_URL);
     expect(within(sheet).getByRole("switch", { name: /Dark mode/ }).getAttribute("aria-checked")).toBe("false");
@@ -401,6 +449,15 @@ describe("the avatar menu", () => {
     expect(rows).toContain("Report");
     expect(rows).not.toContain("Perks");
     expect(rows.slice(-4)).toEqual(["See it as a founder", "Dark mode", "Sign out", "Source code (AGPL-3.0)"]);
+  });
+
+  it("keeps More in the store app's sheet, whose native bar has no More tab yet", async () => {
+    vi.stubGlobal("CommonhallApp", { version: 1, platform: "ios", openRoom: () => {} });
+    const sheet = await openSheet(ROUTES.today);
+
+    expect(within(sheet).getByRole("heading", { name: "More" })).toBeTruthy();
+    expect(readSheetRows(sheet).slice(9, 14)).toEqual(MORE_ROOMS);
+    expect(within(sheet).getByRole("link", { name: "Intros" }).getAttribute("href")).toBe(ROUTES.intros);
   });
 
   it("closes the sheet when a row is followed", async () => {
