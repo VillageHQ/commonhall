@@ -77,11 +77,13 @@ function median(values: number[]) {
 }
 
 // Asks & updates for the period: asks posted, answered (solved here), still open, and how fast members offered help.
+// A locked or removed member's asks leave the board, so they leave every count here too, as on Admin › Asks.
 async function readAskStats(database: Database, period: Period, now: Date): Promise<AskStats> {
   const asks = await database
     .select({ id: ask.id, authorId: ask.authorId, createdAt: ask.createdAt, listedAt: ask.listedAt, closedAt: ask.closedAt, outcome: ask.outcome })
     .from(ask)
-    .where(and(eq(ask.kind, ASK_KINDS.ask), inPeriod(ask.createdAt, period)));
+    .innerJoin(user, eq(user.id, ask.authorId))
+    .where(and(eq(ask.kind, ASK_KINDS.ask), inPeriod(ask.createdAt, period), isActiveMember(now)));
   const ids = asks.map(({ id }) => id);
   const [offers, answers, intros] = await Promise.all([
     ids.length ? database.select({ askId: askOffer.askId, by: askOffer.helperId, at: askOffer.createdAt }).from(askOffer).where(inArray(askOffer.askId, ids)) : [],
@@ -89,7 +91,7 @@ async function readAskStats(database: Database, period: Period, now: Date): Prom
     database
       .select({ total: sql<number>`count(*)`.mapWith(Number), made: sql<number>`count(*) filter (where ${introRequest.state} = ${INTRO_STATES.completed})`.mapWith(Number) })
       .from(introRequest)
-      .where(and(eq(introRequest.isWithheld, false), sql`${introRequest.askId} is not null`, inPeriod(introRequest.createdAt, period))),
+      .where(and(eq(introRequest.isWithheld, false), inArray(introRequest.askId, database.select({ id: ask.id }).from(ask).innerJoin(user, eq(user.id, ask.authorId)).where(isActiveMember(now))),inPeriod(introRequest.createdAt, period))),
   ]);
   const oldestOpen = now.getTime() - ASK_LIMITS.lifetimeDays * DAY_MS;
   const firstHelpHours = asks.flatMap((item) => {
