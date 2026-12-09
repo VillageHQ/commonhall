@@ -4,10 +4,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { introsManifest } from "@/modules/intros/manifest";
+import { memberNetwork } from "@/modules/members/schema";
 import { MemberConversationSlot } from "@/modules/members/slots";
 import { messagesManifest } from "@/modules/messages/manifest";
 import { saveModuleState } from "@/platform/modules/enablement";
+import { saveVillageKeys } from "@/platform/village/settings";
 import { clearDatabase, createTestDatabase } from "@/test/database";
+import { FAKE_VILLAGE_KEYS } from "@/test/fake-village-server";
 import { createSignedInMember } from "@/test/signed-in-member";
 
 const session = vi.hoisted(() => ({ cookie: "" }));
@@ -26,10 +29,13 @@ function renderTree(tree: ReactNode) {
 
 describe("the slots in the app", () => {
   const database = createTestDatabase();
+  let memberId = "";
 
   beforeEach(async () => {
     await clearDatabase(database);
-    session.cookie = (await createSignedInMember(database)).cookie;
+    const member = await createSignedInMember(database);
+    session.cookie = member.cookie;
+    memberId = member.userId;
   });
 
   afterAll(async () => {
@@ -62,5 +68,16 @@ describe("the slots in the app", () => {
     const { default: SearchAskPage } = await import("./search/ask/page");
 
     await expect(SearchAskPage({ searchParams: Promise.resolve({ target: "clara", via: "jonas" }) })).rejects.toThrow();
+  });
+
+  it("shows the one-step intro ask a member whose Village link waits for approval, not an error", async () => {
+    await saveVillageKeys(database, FAKE_VILLAGE_KEYS);
+    await database.insert(memberNetwork).values({ userId: memberId, pendingVillageEmail: "other@example.com" });
+    const { default: SearchAskPage } = await import("./search/ask/page");
+
+    const html = renderTree(await SearchAskPage({ searchParams: Promise.resolve({ target: "clara", via: "jonas" }) }));
+
+    expect(html).toContain("An admin needs to approve it first.");
+    expect(html).toContain('href="/people"');
   });
 });

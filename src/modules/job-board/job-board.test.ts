@@ -512,14 +512,15 @@ describe("the job board", () => {
 
   // The owner's call (2026-11-12): the members' board is on wherever no admin chose, new install or not; an admin's
   // "off" is kept; the public board still starts off.
-  it("starts on where no admin chose, keeps an admin's off, and keeps the public board off", async () => {
+  // Go-live defaults (2026-12-09): off on a new install; an install set up before keeps it on (migration 0052).
+  it("starts off where no admin chose, keeps an admin's on, and keeps the public board off", async () => {
     await database.delete(instanceSettings).where(eq(instanceSettings.key, "module_state:job-board"));
+    expect(await isModuleEnabled(database, jobBoardManifest)).toBe(false);
+
+    await saveModuleState(database, jobBoardManifest, true);
     expect(await isModuleEnabled(database, jobBoardManifest)).toBe(true);
     await linkGreenhouse();
     expect((await visit(getEmbed, "/api/job-board/embed")).status).toBe(404);
-
-    await saveModuleState(database, jobBoardManifest, false);
-    expect(await isModuleEnabled(database, jobBoardManifest)).toBe(false);
   });
 
   it("answers 404 everywhere when the module is off", async () => {

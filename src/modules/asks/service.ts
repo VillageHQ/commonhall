@@ -12,6 +12,7 @@ import type { RequestContext, SessionMember } from "../../platform/http/request-
 import { RequestError } from "../../platform/http/request-error.ts";
 import type { MemberRemoval } from "../../platform/modules/integration.ts";
 import { logAdminAction } from "../../platform/observability/route-logging.ts";
+import { readEmailBranding } from "../../platform/email/outbox.ts";
 import { saveSettings } from "../../platform/settings/store.ts";
 import {
   ASK_ALLOWANCE_SETTING,
@@ -34,6 +35,7 @@ import {
 import { hasNoBlockBetween, isHiringRequestFree, readOpenAskCount } from "./reads.ts";
 import { canRenewAsk, readAskState } from "./rules-state.ts";
 import { ask, askAnswer, askHelper, askOffer } from "./schema.ts";
+import { queueAskAnsweredEmail, sendAskAnsweredNotice } from "./service-answer-notice.ts";
 
 const NOT_FOUND_STATUS = 404;
 const CONFLICT_STATUS = 409;
@@ -137,18 +139,24 @@ async function lockAskForAnswer(transaction: Transaction, askId: string, memberI
 }
 
 // A public answer under an ask. The same words twice within a minute are one answer, so a double tap posts once.
-export async function answerAsk({ database, member }: RequestContext, { askId, body }: AnswerAskBody, kind: AskAnswerKind = ASK_ANSWER_KINDS.answer) {
-  return database.transaction(async (transaction) => {
-    await lockAskForAnswer(transaction, askId, member.id);
+// Someone else's answer tells the asker (an email and an alert), as "I can help" does.
+export async function answerAsk({ database, environment, member }: RequestContext, { askId, body }: AnswerAskBody, kind: AskAnswerKind = ASK_ANSWER_KINDS.answer) {
+  const branding = await readEmailBranding(database, environment);
+  const result = await database.transaction(async (transaction) => {
+    const target = await lockAskForAnswer(transaction, askId, member.id);
     const [earlier] = await transaction
       .select({ id: askAnswer.id })
       .from(askAnswer)
       .where(and(eq(askAnswer.askId, askId), eq(askAnswer.authorId, member.id), eq(askAnswer.body, body), gt(askAnswer.createdAt, new Date(Date.now() - REPEAT_WINDOW_MS))));
-    if (earlier) return { id: earlier.id, wasAlreadyAnswered: true };
+    if (earlier) return { id: earlier.id, notice: null, isEmailQueued: false };
     const [created] = await transaction.insert(askAnswer).values({ askId, authorId: member.id, body, kind }).returning({ id: askAnswer.id });
     if (!created) throw askGoneError();
-    return { id: created.id, wasAlreadyAnswered: false };
+    const notice = { askId, answerId: created.id, askTitle: target.title, authorId: target.authorId, answererId: member.id, body };
+    const isEmailQueued = await queueAskAnsweredEmail(transaction, environment, branding, notice);
+    return { id: created.id, notice, isEmailQueued };
   });
+  if (result.notice) sendAskAnsweredNotice(database, environment, result.notice, result.isEmailQueued);
+  return { id: result.id, wasAlreadyAnswered: result.notice === null };
 }
 
 // The ask a helper is acting on, as that helper may see it: open, an ask, not their own, no block either way.

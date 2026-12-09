@@ -33,6 +33,7 @@ import { readWeeklySchedule } from "@/platform/weekly-email/schedule-store";
 import { readAskAllowance } from "@/shell/ask-helpers";
 import { readEnabledIds } from "@/shell/enabled-modules";
 import { selectNextSteps } from "@/shell/next-steps";
+import { readOwnBooking } from "@/modules/members/service-booking";
 import { resolveOnboardingStep } from "@/shell/onboarding";
 import { readTodayItems } from "@/shell/today";
 import { TodayPage } from "@/shell/today-list";
@@ -57,7 +58,7 @@ export default modulePage(membersManifest, async function TodayRoute({ searchPar
   const enabledIds = await readEnabledIds(database);
   const isNetworkOn = enabledIds.has(networkManifest.id);
   const isAsksOn = enabledIds.has(asksManifest.id);
-  const [community, networkProgress, profile, today, lookupState, perksUrl, schedule, query, liveRooms, allowance, avatarUrl] = await Promise.all([
+  const [community, networkProgress, profile, today, lookupState, perksUrl, schedule, query, liveRooms, allowance, avatarUrl, booking] = await Promise.all([
     readBrandingForPage(),
     isNetworkOn ? readNetworkProgress(database, member) : null,
     readMemberProfile(database, member.id),
@@ -71,6 +72,7 @@ export default modulePage(membersManifest, async function TodayRoute({ searchPar
     isAsksOn ? readAskAllowance(database, member.id, now) : null,
     // The member's face on the prompt row and their own waiting rows, as the top bar shows it.
     readAvatarUrl(database, member.id),
+    readOwnBooking(database, member.id),
   ]);
 
   const isCardFilled = profile !== null && isCardFilledIn(profile);
@@ -79,6 +81,7 @@ export default modulePage(membersManifest, async function TodayRoute({ searchPar
     networkProgress,
     communityName: community.isSaved ? community.name : "your community",
     isCardFilled,
+    hasBookingLink: booking.bookingUrl !== null,
     confirmationCopy: describeEmailConfirmation(community.isSaved ? community.name : "your admin", readResendConfig(process.env) !== null),
   });
   const flashKey = Array.isArray(query.m) ? query.m[0] : query.m;

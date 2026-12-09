@@ -69,6 +69,8 @@ export type PostAnswer = { id: string; author: AskMember; body: string; kind: As
 export type BoardPost = {
   id: string;
   body: string;
+  // The ask's details under its one line (the composer's optional box, or the API's `detail`).
+  detail: string | null;
   kind: string;
   state: AskState;
   isPinned: boolean;
@@ -96,6 +98,7 @@ function selectPosts(database: Database) {
     .select({
       id: ask.id,
       title: ask.title,
+      detail: ask.detail,
       kind: ask.kind,
       listedAt: ask.listedAt,
       closedAt: ask.closedAt,
@@ -179,6 +182,7 @@ function toPost(row: PostRow, viewerId: string, helpers: PostHelper[], answers: 
   return {
     id: row.id,
     body: row.title,
+    detail: row.detail,
     kind: row.kind,
     state,
     isPinned: row.pinnedAt !== null && state === ASK_STATES.open,

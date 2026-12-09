@@ -1,7 +1,7 @@
 # Voice (Rooms)
 
 Live voice rooms like Clubhouse, on LiveKit (Apache 2.0), same host. Toggleable: off by default, on for a fresh install
-whose `.env` has `ROOMS_ON_BY_DEFAULT=true` (install.sh writes it; an admin's stored choice always wins).
+whose `.env` has `ROOMS_ON_BY_DEFAULT=true` (install.sh wrote it before December 2026; an admin's stored choice always wins).
 How it works, the token API, the ports: `.ai/features/voice-sessions/NOTES.md`; Start a room and its alerts:
 `.ai/features/room-start-instant/NOTES.md`.
 

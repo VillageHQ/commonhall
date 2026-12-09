@@ -10,6 +10,7 @@ import { feedManifest } from "@/modules/feed/manifest";
 import { post } from "@/modules/feed/schema";
 import { saveModuleState } from "@/platform/modules/enablement";
 import { LIBRARY_VISIBILITIES } from "@/modules/library/contract";
+import { libraryManifest } from "@/modules/library/manifest";
 import { readLeaderboard, readLibraryItem, readLibraryItems, readLibraryViewer, startOfMonth } from "@/modules/library/reads";
 import { libraryFile, libraryItem, libraryVote } from "@/modules/library/schema";
 import { deleteMemberLibrary } from "@/modules/library/service";
@@ -30,6 +31,8 @@ describe("the library", () => {
 
   beforeEach(async () => {
     await clearDatabase(database);
+    // Off on a new install since the go-live defaults; these tests are about the library itself.
+    await saveModuleState(database, libraryManifest, true);
   });
 
   afterAll(async () => {

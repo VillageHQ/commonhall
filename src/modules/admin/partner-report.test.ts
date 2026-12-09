@@ -1,4 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST as postCsv } from "@/app/api/admin/partner-report/csv/route";
@@ -6,12 +8,14 @@ import { POST as postPreview } from "@/app/api/admin/partner-report/preview/rout
 import { POST as postSend } from "@/app/api/admin/partner-report/send/route";
 import { POST as postShared } from "@/app/api/admin/partner-report/shared/route";
 import { POST as postReportCredit } from "@/app/api/profile/report-credit/route";
+import { ReportDocument } from "@/modules/admin/components/report-document";
 import { REPORT_PERIOD_KEYS } from "@/modules/admin/contract-partner-report";
 import { readConsolePeriod } from "@/modules/admin/console-periods";
 import { readReportStats } from "@/modules/admin/reads-report-stats";
-import { readConnectorRows, renderReportCsv, renderReportEmailText } from "@/modules/admin/report-stats";
+import { hoursWord, readConnectorRows, renderReportCsv, renderReportEmailText } from "@/modules/admin/report-stats";
 import { readPartnerReport, readPartnerReportSettings, readReportPeriods } from "@/modules/admin/reads-partner-report";
-import { ask } from "@/modules/asks/schema";
+import { readAskAdminCounts } from "@/modules/asks/reads-admin";
+import { ask, askAnswer } from "@/modules/asks/schema";
 import { asksManifest } from "@/modules/asks/manifest";
 import { ASK_CATEGORIES, ASK_OUTCOMES } from "@/modules/asks/contract";
 import { INTRO_OUTCOMES, INTRO_RESULTS, INTRO_STATES } from "@/modules/intros/contract";
@@ -35,6 +39,7 @@ const FORBIDDEN_STATUS = 403;
 const CONFLICT_STATUS = 409;
 const UNPROCESSABLE_STATUS = 422;
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 const NOTE = "A private note about freight pricing.";
 const ASKER_NAME = "Asker Ada";
 const TARGET_NAME = "Target Tess";
@@ -283,6 +288,48 @@ describe("the partner report", () => {
       expect(csv).toContain("Asks & updates,Asks posted,2");
       expect(csv).toContain("By what the founder needed,Other,15,");
       expect(csv).not.toContain("A designer");
+    });
+  });
+
+  // The pilot list (go-live): a locked member's ask still counted in the partner report.
+  describe("a locked member's asks", () => {
+    it("leave every ask count: the report, its asks by need, and Admin › Asks", async () => {
+      await saveModuleState(database, asksManifest, true);
+      const locked = await createSignedInMember(database);
+      await database.insert(ask).values([
+        { authorId: asker.userId, title: "A designer", category: ASK_CATEGORIES.hire, closedAt: new Date(), outcome: ASK_OUTCOMES.solvedHere },
+        { authorId: locked.userId, title: "A buyer", category: ASK_CATEGORIES.customer },
+        { authorId: locked.userId, title: "An adviser", category: ASK_CATEGORIES.advice, closedAt: new Date(), outcome: ASK_OUTCOMES.solvedHere },
+      ]);
+      await database.update(user).set({ banned: true, banExpires: plusDays(new Date(), 30) }).where(eq(user.id, locked.userId));
+
+      const report = await readReportStats(database, "all");
+      const needs = (await readPartnerReport(database)).needs?.[REPORT_PERIOD_KEYS.sinceLaunch] ?? [];
+      const admin = await readAskAdminCounts(database, { from: null, to: null });
+
+      expect(report.asks).toMatchObject({ posted: 1, answered: 1, open: 0 });
+      expect(needs.reduce((total, { posted }) => total + posted, 0)).toBe(1);
+      expect(admin).toMatchObject({ asked: 1, solvedHere: 1 });
+    });
+  });
+
+  // The pilot list (go-live): the partner email's numbers didn't match the report screen ("20 hours" against "24
+  // hours"). The email, the page and the CSV render one read; this keeps it so.
+  describe("the email and the screen", () => {
+    it("say the same median time to first help and the same counts", async () => {
+      await saveModuleState(database, asksManifest, true);
+      const createdAt = new Date(Date.now() - 3 * DAY_MS);
+      const [posted] = await database.insert(ask).values({ authorId: asker.userId, title: "A buyer", category: ASK_CATEGORIES.customer, createdAt, listedAt: createdAt }).returning({ id: ask.id });
+      await database.insert(askAnswer).values({ askId: posted?.id ?? "", authorId: quiet.userId, body: "Try the hospital buyers' group.", kind: "answer", createdAt: new Date(createdAt.getTime() + 19.6 * HOUR_MS) });
+
+      const report = await readReportStats(database, "all");
+      const page = renderToStaticMarkup(createElement(ReportDocument, { report, preparedBy: "Ada", logo: null }));
+      const email = renderReportEmailText(report, null);
+
+      expect(hoursWord(report.asks?.medianHours ?? null)).toBe("20 hours");
+      expect(email).toContain("Median time to first help: 20 hours");
+      expect(page).toContain("<b>20 hours</b><span>median time to first help</span>");
+      expect(email).toContain("Asks posted: 1 (0 answered, 1 still open)");
     });
   });
 

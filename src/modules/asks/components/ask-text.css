@@ -1,0 +1,22 @@
+/* An ask's own text, wherever it shows (the board card, the ask's page, Today): loaded by ask-text.tsx itself. */
+
+/* A link typed into an ask, its details or an answer: the link colour and an underline, so it reads as a link. */
+.ak-body a.ak-typed-link,
+a.ak-typed-link {
+  color: var(--brand-emphasis);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+/* The ask's details under its line, with the line breaks the member typed. */
+.ak-detail {
+  color: var(--graphite);
+  white-space: pre-line;
+}
+
+.ak-detail-page {
+  margin-top: 10px;
+  font: 400 16px/24px var(--sans);
+  overflow-wrap: anywhere;
+}

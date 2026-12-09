@@ -1,7 +1,9 @@
 import "server-only";
 
-import { and, gte, lt, sql } from "drizzle-orm";
+import { and, eq, gte, lt, sql } from "drizzle-orm";
 
+import { isActiveMember } from "../../platform/auth/member-status.ts";
+import { user } from "../../platform/database/auth-schema.ts";
 import type { Database } from "../../platform/database/client.ts";
 import { ASK_CATEGORIES, ASK_OUTCOMES, type AskCategory } from "./contract.ts";
 import { ask, askTally } from "./schema.ts";
@@ -16,7 +18,9 @@ function readLiveCounts(database: Database, { from, to }: Period) {
       solvedHere: sql<number>`count(*) filter (where ${ask.outcome} = ${ASK_OUTCOMES.solvedHere})`.mapWith(Number),
     })
     .from(ask)
-    .where(and(from ? gte(ask.createdAt, from) : undefined, to ? lt(ask.createdAt, to) : undefined))
+    // A locked or removed member's asks leave the board and every count.
+    .innerJoin(user, eq(user.id, ask.authorId))
+    .where(and(from ? gte(ask.createdAt, from) : undefined, to ? lt(ask.createdAt, to) : undefined, isActiveMember()))
     .groupBy(ask.category);
 }
 

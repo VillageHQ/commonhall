@@ -72,14 +72,14 @@ Each open item gets these yes/no checks; code adds the points (change a number t
 - [ ] On a phone, Intros moves onto the bottom bar (Home · Meet · Intros · Messages · More; Members and Asks under More) — the owner's pick, 5 of the simulated buyers named it — phone-bar — open pull request — [charter](features/phone-bar/CHARTER.md)
 - [x] A forwarded invite lets the wrong person in until an admin checks, and their messages stay after the lock: hold new members back until their email is confirmed — owner's call: keep (today's way stays, no invite lock)
 - [ ] The connector's "email them for me" option hides after the first view, and comes back only behind "Make a new link"
-- [ ] The weekly email's answer page shows no "done" after an answer is saved
-- [ ] "Did it help?" saves only after a second tap, so a member who taps "Yes" and leaves counts as not answered; Today doesn't ask it either
-- [ ] One block stops all of that member's asks from posting to Slack or Discord, and nobody is told
+- [x] The weekly email's answer page shows no "done" after an answer is saved — already fixed (2026-11-12), test added in go-live pilot-fixes
+- [x] "Did it help?" saves only after a second tap, so a member who taps "Yes" and leaves counts as not answered — go-live pilot-fixes (Today still doesn't ask it)
+- [ ] One block stops all of that member's asks from posting to Slack or Discord, and nobody is told — a product decision (privacy rule); one failed post no longer stops the rest (go-live pilot-fixes)
 - [ ] With no email set up, a forgotten password means removing and re-inviting the member
-- [ ] A public answer on an ask doesn't notify the asker (only offers do)
-- [ ] A locked member's ask still counts in the partner report's asks by need
+- [x] A public answer on an ask doesn't notify the asker (only offers do) — go-live pilot-fixes
+- [x] A locked member's ask still counts in the partner report's asks by need — go-live pilot-fixes
 - [ ] Reporting the note on an already-declined intro answers 404
-- [ ] A removed member sees "You have been banned from this application. Please contact support"
+- [x] A removed member sees "You have been banned from this application. Please contact support" — go-live pilot-fixes
 - [ ] Text slips: the "Invite someone" link on Admin → Members goes nowhere; "sam's network"; "help with investor"; two different member counts in the welcome steps; "Continue to the feed" with the feed off; a double footer; "Logistics's jobs" — the "Invite someone" link works since PR #32 (checked in the running app on 2026-11-10: it opens the "Invite someone" form; [proof](features/admin-firstrun/reports/invite-button-1280.png))
 
 ## Round 5 (proposed 19 Nov 2026): AI across the portfolio, mentors, events, mobile, voice

@@ -10,10 +10,15 @@ function notFound() {
 }
 
 // A local stand-in for DNS: the records it knows, and nothing else. No lookup leaves the machine.
-function stubResolver(records: Record<string, string[]>, failing: Record<string, string> = {}): TxtResolver & { asked: string[] } {
+function stubResolver(records: Record<string, string[]>, failing: Record<string, string> = {}, cnames: Record<string, string> = {}): TxtResolver & { asked: string[] } {
   const asked: string[] = [];
   return {
     asked,
+    async resolveCname(name) {
+      const target = cnames[name];
+      if (!target) throw notFound();
+      return [target];
+    },
     async resolveTxt(name) {
       asked.push(name);
       if (failing[name]) throw Object.assign(new Error("lookup failed"), { code: failing[name] });
@@ -68,6 +73,30 @@ describe("the email setup check", () => {
 
     expect(other.lines[0]).toMatchObject({ status: "missing", found: expect.stringContaining("not Resend's") });
     expect(two.lines[0]).toMatchObject({ status: "missing", found: expect.stringContaining("Only one is allowed") });
+  });
+
+  // Repair round on PR #136: Resend's newer setup points send.<domain> at its own servers (a CNAME to
+  // send.forge.rmta.net) whose SPF lists ip4 ranges, with no amazonses include. Set up › Mail called that missing.
+  describe("Resend's newer setup", () => {
+    const FORGE_SPF = "v=spf1 ip4:52.3.252.119 ip4:44.222.39.36 ip4:199.249.231.0/24 ~all";
+
+    it("passes send.<domain> pointed at Resend's servers, whose SPF has only ip4 ranges", async () => {
+      const resolver = stubResolver({ "send.example.com": [FORGE_SPF] }, {}, { "send.example.com": "send.forge.rmta.net" });
+
+      const check = await checkSendingDomain("example.com", resolver, NOW);
+
+      expect(check.lines[0]).toMatchObject({ key: "spf", status: "ok", toAdd: null, found: expect.stringContaining("send.forge.rmta.net") });
+    });
+
+    it("still flags the same ip4 SPF when send.<domain> isn't pointed at Resend", async () => {
+      const typed = await checkSendingDomain("example.com", stubResolver({ "send.example.com": [FORGE_SPF] }), NOW);
+      const elsewhere = await checkSendingDomain("example.com", stubResolver({ "send.example.com": [FORGE_SPF] }, {}, { "send.example.com": "send.rmta.net.attacker.example" }), NOW);
+      const lookalike = await checkSendingDomain("example.com", stubResolver({ "send.example.com": [FORGE_SPF] }, {}, { "send.example.com": "send.notrmta.net" }), NOW);
+
+      expect(typed.lines[0]).toMatchObject({ status: "missing", found: expect.stringContaining("not Resend's") });
+      expect(elsewhere.lines[0]).toMatchObject({ status: "missing" });
+      expect(lookalike.lines[0]).toMatchObject({ status: "missing" });
+    });
   });
 
   it("puts DMARC on the registered domain, never on a suffix like co.uk", async () => {

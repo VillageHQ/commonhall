@@ -132,6 +132,7 @@ function post(id: string, key: string, body: string, hoursAgo: number, extra: Pa
   return {
     id,
     body,
+    detail: null,
     kind: "ask",
     state: "open",
     isPinned: false,

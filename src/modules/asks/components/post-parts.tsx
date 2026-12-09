@@ -84,7 +84,7 @@ export function PostCard({ post, isYoursTab = false, isForYouTab = false, now = 
           ) : null}
         </div>
       </div>
-      <ClampedBody href={page} text={post.body} />
+      <ClampedBody href={page} text={post.body} detail={post.detail} />
       {post.answerCount > 0 || viewerCanHelp || showsHelpers || (isYoursTab && isAsk && isOpen) ? (
         <div className="ak-meta">
           {post.answerCount > 0 ? (

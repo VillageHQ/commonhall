@@ -1,4 +1,7 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { eq } from "drizzle-orm";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST as postAnswer } from "@/app/api/asks/answer/route";
@@ -8,6 +11,8 @@ import { POST as postSkip } from "@/app/api/asks/skip/route";
 import { POST as postStatus } from "@/app/api/asks/status/route";
 import { POST as postFactCheck } from "@/app/api/profile/fill-in/check/route";
 import { ASK_ALLOWANCE, ASK_ALLOWANCE_SETTING, ASK_OUTCOMES, createdAskSchema, describeAskWho, describeWhyYou } from "@/modules/asks/contract";
+import { AskDetail } from "@/modules/asks/components/ask-detail";
+import { PostCard } from "@/modules/asks/components/post-parts";
 import { asksManifest } from "@/modules/asks/manifest";
 import { readAskDetail, readAsksPage } from "@/modules/asks/reads-board";
 import { readAsksYouCouldHelp } from "@/modules/asks/reads-could-help";
@@ -24,6 +29,12 @@ import { renderDigestHint } from "@/shell/weekly-email-answers";
 import { clearDatabase, createTestDatabase } from "@/test/database";
 import { FAKE_RESEND_API_KEY, startFakeResendServer } from "@/test/fake-resend-server";
 import { createSignedInMember } from "@/test/signed-in-member";
+
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  usePathname: () => "/asks",
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
 
 // Commonhall's Asks & updates and Today on Community's engine: the words of its emails, "I can help", the status
 // buttons, the board's tabs, and "Is this right?".
@@ -81,6 +92,72 @@ describe("Commonhall's asks and Today", () => {
     await database.$client.end();
   });
 
+  describe("an ask's details and links", () => {
+    const DETAIL = "Ideally someone who ran a kiln line. Brief: https://docs.example.com/brief?v=2 and old notes http://old.example.com <script>alert(1)</script> javascript:alert(1)";
+
+    function render(element: ReturnType<typeof createElement>) {
+      return renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, element));
+    }
+
+    it("shows the details under the line on the ask's page and its board card, with https links clickable and safe", async () => {
+      const askId = await post(amara, { title: "Who knows a plant manager? See https://jobs.example.com/plant-manager", detail: DETAIL });
+
+      const card = (await readAsksPage(database, { viewerId: sam.userId, tab: "open", search: null })).posts.find(({ id }) => id === askId);
+      const detail = await readAskDetail(database, { viewerId: sam.userId, askId });
+      expect(card?.detail).toBe(DETAIL);
+      expect(detail?.post.detail).toBe(DETAIL);
+      if (!card || !detail) throw new Error("Expected the ask on the board and its page.");
+      const viewer = { id: sam.userId, name: "Sam Lee", title: null, company: null, avatarUrl: null, companyLogoUrl: null };
+      const page = render(createElement(AskDetail, { detail, viewer, isViewerAdmin: false, flash: null, now: new Date() }));
+      const cardHtml = render(createElement(PostCard, { post: card }));
+
+      for (const html of [page, cardHtml]) {
+        expect(html).toContain("Ideally someone who ran a kiln line.");
+        expect(html).toContain('href="https://docs.example.com/brief?v=2" target="_blank" rel="noopener noreferrer"');
+        expect(html).toContain('href="https://jobs.example.com/plant-manager" target="_blank" rel="noopener noreferrer"');
+        // Only https becomes a link; typed markup and other schemes stay plain text.
+        expect(html).not.toContain('href="http://old.example.com');
+        expect(html).not.toContain("<script>");
+        expect(html).toContain("&lt;script&gt;");
+        expect(html).not.toContain('href="javascript:');
+      }
+      // On the card the rest of the text still opens the ask, and a typed link never sits inside that link.
+      expect(cardHtml).toContain(`href="/asks/${askId}"`);
+      expect(cardHtml).not.toMatch(/<a [^>]*href="\/asks\/[^"]*"[^>]*>[^<]*<a /);
+    });
+
+    it("makes an https link in an answer clickable", async () => {
+      const askId = await post(amara, { title: ASK });
+      expect((await call(postAnswer, priya, { askId, body: "Their list: https://kilns.example.com/members" })).status).toBe(OK_STATUS);
+      const detail = await readAskDetail(database, { viewerId: sam.userId, askId });
+      if (!detail) throw new Error("Expected the ask's page.");
+      const viewer = { id: sam.userId, name: "Sam Lee", title: null, company: null, avatarUrl: null, companyLogoUrl: null };
+
+      const page = render(createElement(AskDetail, { detail, viewer, isViewerAdmin: false, flash: null, now: new Date() }));
+
+      expect(page).toContain('href="https://kilns.example.com/members" target="_blank" rel="noopener noreferrer"');
+    });
+  });
+
+  // The pilot list (go-live): a public answer on an ask didn't tell the asker; only "I can help" did.
+  describe("a public answer", () => {
+    it("tells the asker by email, once, and never the asker about their own answer", async () => {
+      const askId = await post(amara, { title: ASK });
+
+      expect((await call(postAnswer, priya, { askId, body: "Try the kiln makers' trade group." })).status).toBe(OK_STATUS);
+      expect((await call(postAnswer, priya, { askId, body: "Try the kiln makers' trade group." })).status).toBe(OK_STATUS);
+      expect((await call(postAnswer, amara, { askId, body: "Thanks, I'll look." })).status).toBe(OK_STATUS);
+
+      const emails = await database.select({ to: emailOutbox.toEmail, subject: emailOutbox.subject }).from(emailOutbox).where(eq(emailOutbox.kind, "ask_answered"));
+      expect(emails).toEqual([{ to: amara.email, subject: "Priya answered your ask" }]);
+      await vi.waitFor(() => {
+        const sent = resend.state.emails.map(({ body }) => body as { subject: string; text: string }).find(({ subject }) => subject === "Priya answered your ask");
+        expect(sent?.text).toContain("Try the kiln makers' trade group.");
+        expect(sent?.text).toContain(`${APP_URL}/asks/${askId}`);
+      });
+    });
+  });
+
   describe("the words", () => {
     it("writes the helper email word for word as Commonhall", () => {
       const email = renderHelperEmail(
@@ -113,6 +190,18 @@ describe("Commonhall's asks and Today", () => {
           "Sent by Northwind Founders via its member portal.",
         ].join("\n"),
       );
+    });
+
+    it("quotes the ask's details under its line in the helper email", () => {
+      const email = renderHelperEmail(
+        { APP_URL: "http://127.0.0.1:9600" } as never,
+        { name: "Northwind Founders" } as never,
+        { id: "11", title: "Who knows a plant manager?", detail: "Cement or ceramics.\nBrief: https://docs.example.com/brief", authorName: "Sam Lee", targetText: null, targetCompany: null, targetName: null },
+        { name: "Marcus Webb", reason: "words", why: "can help with “Cement”", personName: null, personTitle: null, warmth: null },
+        false,
+      );
+
+      expect(email.text).toContain(["  Who knows a plant manager?", "", "  Cement or ceramics.", "  Brief: https://docs.example.com/brief", ""].join("\n"));
     });
 
     it("writes the help-offered email word for word as Commonhall", () => {

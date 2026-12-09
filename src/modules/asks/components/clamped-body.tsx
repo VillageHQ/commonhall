@@ -3,8 +3,11 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-// An ask's body in a list: cut at 4 lines, with "more" (to the ask's page) only when something was cut.
-export function ClampedBody({ href, text, className = "ak-body" }: { href: string; text: string; className?: string }) {
+import { AskText } from "./ask-text";
+
+// An ask's body in a list: its line, then its details, cut at 4 lines, with "more" (to the ask's page) only when
+// something was cut. The text links to the ask's page; a typed https link opens itself.
+export function ClampedBody({ href, text, detail = null, className = "ak-body" }: { href: string; text: string; detail?: string | null; className?: string }) {
   const bodyRef = useRef<HTMLParagraphElement>(null);
   const [isCut, setIsCut] = useState(false);
   useEffect(() => {
@@ -15,11 +18,19 @@ export function ClampedBody({ href, text, className = "ak-body" }: { href: strin
     const observer = new ResizeObserver(measure);
     observer.observe(body);
     return () => observer.disconnect();
-  }, [text]);
+  }, [text, detail]);
   return (
     <>
       <p ref={bodyRef} className={`${className} ak-clamp`}>
-        <Link href={href}>{text}</Link>
+        <AskText text={text} pageHref={href} />
+        {detail ? (
+          <>
+            <br />
+            <span className="ak-detail">
+              <AskText text={detail} pageHref={href} />
+            </span>
+          </>
+        ) : null}
       </p>
       {isCut ? (
         <Link className="ak-more" href={href}>

@@ -6,6 +6,7 @@ import { user } from "@/platform/database/auth-schema";
 import type { Database } from "@/platform/database/client";
 import { isActiveMember } from "@/platform/auth/member-status";
 import type { RequestContext } from "@/platform/http/request-context";
+import { RequestError } from "@/platform/http/request-error";
 import { isModuleEnabled } from "@/platform/modules/enablement";
 import { memberProfile } from "@/modules/members/schema";
 import { companyLogoColumn, shownCompanyColumn, shownFaceColumns, toShownFaceUrl } from "@/modules/members/reads-pictures";
@@ -66,6 +67,8 @@ export async function readIntroConnectorCard(database: Database, connectorId: st
   return { ...card, avatarUrl: toShownFaceUrl(row.id, avatarUpdatedAt, filledFace), canBeAsked: acceptsAsks && !isBlocked && (reach?.isIntroducer ?? true) };
 }
 
+export type OneStepAskRefusal = { refusal: string };
+
 export type OneStepAsk = {
   connectorSlug: string;
   targetName: string;
@@ -74,9 +77,18 @@ export type OneStepAsk = {
 };
 
 // The path behind "Ask Marcus for an intro": read from the asker's own cached paths, as the create does. Null when the
-// path is gone (older than a day, or Marcus no longer shares).
-export async function readOneStepAsk(context: RequestContext, targetSlug: string, connectorId: string): Promise<OneStepAsk | null> {
-  const askable = await readAskableConnectors(context, targetSlug);
+// path is gone (older than a day, or Marcus no longer shares). A refusal the member can act on (a Village link waiting
+// for approval, an unconfirmed email, Village not connected) comes back as words for the page, never an error page.
+export async function readOneStepAsk(
+  context: RequestContext,
+  targetSlug: string,
+  connectorId: string,
+): Promise<OneStepAsk | OneStepAskRefusal | null> {
+  const askable = await readAskableConnectors(context, targetSlug).catch((error: unknown) => {
+    if (error instanceof RequestError) return { refusal: error.message };
+    throw error;
+  });
+  if (askable && "refusal" in askable) return askable;
   const connector = askable?.connectors.find(({ member }) => member?.id === connectorId);
   if (!askable || !connector?.linkedinSlug || !askable.targetName) return null;
   return { connectorSlug: connector.linkedinSlug, targetName: askable.targetName, targetAbout: askable.targetHeadline };

@@ -13,6 +13,7 @@ import { ask } from "@/modules/asks/schema";
 import { memberBlock } from "@/modules/members/schema";
 import { chatManifest } from "@/modules/chat/manifest";
 import { chatConnection, chatPost } from "@/modules/chat/schema";
+import { postChatItems, type ChatItem } from "@/modules/chat/service-posts";
 import { composeAskPost, isSlackSignatureValid, signSlackBody } from "@/modules/chat/rules";
 import { user } from "@/platform/database/auth-schema";
 import { jobLease } from "@/platform/jobs/schema";
@@ -193,6 +194,26 @@ describe("Slack and Discord", () => {
       await runChatPosts(database, process.env);
 
       expect(fake.posts).toEqual([]);
+    });
+
+    // The pilot list (go-live): one post that broke stopped every post after it, and nobody saw why.
+    it("posts the rest when one item fails, marks that one failed, and logs it", async () => {
+      await connectSlack();
+      await connectDiscord();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const items: ChatItem[] = [
+        { ref: "ask:broken", happenedAt: new Date(), compose: () => { throw new Error("unexpected failure"); } },
+        { ref: "ask:fine", happenedAt: new Date(), compose: () => "A fine ask" },
+      ];
+
+      const outcomes = await postChatItems(database, process.env, items);
+
+      expect(fake.posts.map(({ kind, text }) => `${kind}:${text}`).toSorted()).toEqual(["discord:A fine ask", "slack:A fine ask"]);
+      expect(outcomes.filter(({ result }) => result === "failed").map(({ ref }) => ref)).toEqual(["ask:broken", "ask:broken"]);
+      const ledger = await database.select({ ref: chatPost.ref, status: chatPost.status }).from(chatPost);
+      expect(ledger.filter(({ ref }) => ref === "ask:broken").map(({ status }) => status)).toEqual(["failed", "failed"]);
+      expect(logged.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('"scope":"chat-post"'))).toHaveLength(2);
+      logged.mockRestore();
     });
 
     it("stops posting when the token is revoked and says so in plain words", async () => {

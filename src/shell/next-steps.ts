@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  CalendarClock,
   Clock,
   Link2,
   MailCheck,
@@ -14,6 +15,7 @@ import { STEP_STATES, type StepState } from "../components/step-row.tsx";
 import { SETUP_STEP_NAMES } from "./admin-setup-steps.ts";
 import type { SetupProgress } from "./admin-setup.ts";
 import type { EmailConfirmationCopy } from "../modules/members/contract-email-confirmation-copy.ts";
+import { ME_PAGES } from "../modules/members/contract-me-pages.ts";
 import { ROUTES } from "../platform/http/routes.ts";
 import { NETWORK_PROGRESS, type NetworkProgress } from "../modules/network/contract-progress.ts";
 
@@ -129,6 +131,8 @@ type NextStepFacts = {
   networkProgress: NetworkProgress | null;
   communityName: string;
   isCardFilled: boolean;
+  // A booking page is saved on My profile › Booking link ("Book a call" on the member's profile).
+  hasBookingLink: boolean;
   confirmationCopy: EmailConfirmationCopy;
 };
 
@@ -155,6 +159,17 @@ const FINISH_CARD_STEP: NextStep = {
   isUrgent: true,
 };
 
+// The last item on a member's list (go-live): never urgent, gone once a booking page is saved.
+const BOOKING_LINK_STEP: NextStep = {
+  icon: CalendarClock,
+  kicker: "When you're ready",
+  title: "Add your booking link",
+  description: "Paste your Calendly or Cal.com link, so “Book a call” shows on your profile.",
+  action: { label: "Add my booking link", href: ME_PAGES.booking },
+  progress: null,
+  isUrgent: false,
+};
+
 function readJoinProgress(progress: NetworkProgress) {
   if (progress === NETWORK_PROGRESS.ready || CURRENT_STEP_POSITION[progress] === undefined) return null;
   const steps = describeJoinSteps(progress);
@@ -177,6 +192,11 @@ function describeNetworkStep(progress: PendingNetworkProgress, confirmationCopy:
 }
 
 export function selectNextSteps(facts: NextStepFacts): NextStep[] {
+  const steps = selectLeadSteps(facts);
+  return facts.hasBookingLink ? steps : [...steps, BOOKING_LINK_STEP];
+}
+
+function selectLeadSteps(facts: NextStepFacts): NextStep[] {
   const { setupProgress, networkProgress, communityName, isCardFilled, confirmationCopy } = facts;
   const hasOpenSetup = setupProgress && !setupProgress.isComplete;
   const pendingNetwork = networkProgress && networkProgress !== NETWORK_PROGRESS.ready ? networkProgress : null;

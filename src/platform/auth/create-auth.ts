@@ -15,6 +15,7 @@ import { PASSWORD_RESET_LIFETIME_SECONDS, recordPasswordReset, sendResetEmailSaf
 import { MAXIMUM_PASSWORD_LENGTH, MINIMUM_PASSWORD_LENGTH } from "./password-policy.ts";
 import { AUTH_BASE_PATH } from "../http/routes.ts";
 import { createSignInLinkSender, SIGN_IN_LINK_LIFETIME_SECONDS } from "./sign-in-link.ts";
+import { readRemovedMemberMessage } from "./removed-member-message.ts";
 
 const PASSWORD_RESET_RATE_LIMIT = { window: 60, max: 5 };
 const SIGN_IN_LINK_RATE_LIMIT = { window: 60, max: 5 };
@@ -73,7 +74,7 @@ export function createAuth(secret: string, database: Database, environment: Envi
       after: createAuthAfterHooks(database, environment),
     },
     plugins: [
-      admin(),
+      admin({ bannedUserMessage: () => readRemovedMemberMessage(database) }),
       // Members only: no sign-up, the token is stored hashed and used once. The emailed link opens our confirm
       // page, and only its POST route reaches the verify endpoint (see auth-endpoints.ts).
       magicLink({

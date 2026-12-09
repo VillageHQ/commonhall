@@ -53,7 +53,9 @@ export async function readAskAdminCounts(database: Database, period: Period): Pr
         noLongerNeeded: outcomeCount(ask.outcome, ASK_OUTCOMES.noLongerNeeded),
       })
       .from(ask)
-      .where(and(eq(ask.kind, ASK_KINDS.ask), inPeriod(ask.createdAt, period))),
+      // A locked or removed member's asks leave the board, so they leave the counts too (the partner report agrees).
+      .innerJoin(user, eq(user.id, ask.authorId))
+      .where(and(eq(ask.kind, ASK_KINDS.ask), inPeriod(ask.createdAt, period), isActiveMember())),
     database
       .select({
         asked: sql<number>`count(*)`.mapWith(Number),

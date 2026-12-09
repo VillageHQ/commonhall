@@ -358,6 +358,13 @@
       "when": 1795443652210,
       "tag": "0051_voice_room_empty_since",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796853649036,
+      "tag": "0052_new_install_defaults",
+      "breakpoints": true
     }
   ]
 }

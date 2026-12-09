@@ -12,7 +12,7 @@ import { API_ROUTES } from "@/platform/http/routes";
 
 import { IntroPage } from "./intro-page";
 import { IntrosList } from "./intros-list";
-import { TargetLinkQuestion } from "./public-intro";
+import { OutcomeLinkQuestion, TargetLinkQuestion } from "./public-intro";
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, useSearchParams: () => new URLSearchParams(), usePathname: () => "/intros/x" }));
@@ -192,6 +192,32 @@ describe("the intro screens (Commonhall's)", () => {
       expect(await screen.findByText("You’re introduced")).toBeTruthy();
       expect(screen.getByText("Check your email: we’ve introduced you to Sam. Reply to it to write to Sam.")).toBeTruthy();
       expect(screen.queryByText(/copied/)).toBeNull();
+    });
+  });
+
+  // The pilot list (go-live): "Did it help?" saved only on a second tap, so a member who tapped Yes in the email and left
+  // counted as not answered. The email's one tap now saves; the page can still add what came of it, or change it.
+  describe("the asker's 'Was it helpful?' link", () => {
+    const facts = { connectorName: "Marcus Webb", targetName: "Rosa Lindqvist", introducedOn: "2 Dec" };
+
+    it("saves the answer the email's link picked, with no second tap", async () => {
+      vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+        posts.push({ path, body: JSON.parse(String(init?.body ?? "{}")) });
+        return new Response(JSON.stringify({ result: "noted" }), { headers: { "Content-Type": "application/json" } });
+      }));
+
+      render(createElement(OutcomeLinkQuestion, { token: "t".repeat(43), facts, initialChoice: "helpful" }));
+
+      await waitFor(() => expect(posts).toEqual([{ path: API_ROUTES.introLinkAnswer, body: { purpose: "outcome", token: "t".repeat(43), outcome: "helpful", results: [] } }]));
+      expect(await screen.findByText(/Your answer is saved/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Update my answer" })).toBeTruthy();
+    });
+
+    it("saves nothing on its own when the link picked no answer", async () => {
+      render(createElement(OutcomeLinkQuestion, { token: "t".repeat(43), facts, initialChoice: null }));
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(posts).toEqual([]);
     });
   });
 

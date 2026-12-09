@@ -77,6 +77,7 @@ describe("the next step card", () => {
     networkProgress: NETWORK_PROGRESS.ready,
     communityName: "Northwind",
     isCardFilled: true,
+    hasBookingLink: true,
     confirmationCopy: CONFIRMATION,
   };
   const PENDING_SETUP = {
@@ -87,6 +88,25 @@ describe("the next step card", () => {
     currentStepId: SETUP_STEPS.invite,
     isComplete: false,
   };
+
+  // Go-live (Work item 2): the member's checklist nudges them to add a booking link, so "Book a call" shows on their profile.
+  describe("the booking link", () => {
+    it("asks a member with a finished card and no booking link to add one, on the booking page", () => {
+      const steps = selectNextSteps({ ...READY_FACTS, hasBookingLink: false });
+
+      expect(steps.map(({ title }) => title)).toEqual(["Add your booking link"]);
+      expect(steps[0]?.description).toBe("Paste your Calendly or Cal.com link, so “Book a call” shows on your profile.");
+      expect(steps[0]?.action).toEqual({ label: "Add my booking link", href: "/me/booking" });
+      expect(steps[0]?.isUrgent).toBe(false);
+    });
+
+    it("comes after the card and the network steps, and goes once the link is saved", () => {
+      const steps = selectNextSteps({ ...READY_FACTS, networkProgress: NETWORK_PROGRESS.needsLinkedin, isCardFilled: false, hasBookingLink: false });
+
+      expect(steps.map(({ title }) => title)).toEqual([NEXT_STEPS[NETWORK_PROGRESS.needsLinkedin].title, "Finish your card", "Add your booking link"]);
+      expect(selectNextSteps(READY_FACTS)).toEqual([]);
+    });
+  });
 
   it("keeps admins on setup until it's done", () => {
     const [nextStep] = selectNextSteps({ ...READY_FACTS, setupProgress: PENDING_SETUP });
