@@ -90,14 +90,14 @@ describe("the shell with modules off", () => {
       const enabledIds = await readEnabledIds(database);
       const labels = selectNavigationItems(NAVIGATION_SECTIONS.primary, false, enabledIds).map(({ label }) => label);
 
-      // The library is on where no admin chose (the owner's call, 2026-11-19); the feed is off (round 6, 2026-11-20).
-      // Rooms starts off; Intros, Jobs and Library are menu items (restore-tabs), opened from the phone bar's More tab.
-      expect(labels).toEqual(["Today", "Asks", "People", "Inbox", "Intros", "Jobs", "Library"]);
+      // Go-live defaults (2026-12-09): Rooms, Feed, Jobs, Perks and the Library start off. Intros is a menu item
+      // (restore-tabs), opened from the phone bar's More tab.
+      expect(labels).toEqual(["Today", "Asks", "People", "Inbox", "Intros"]);
     });
 
     it("hides the credits tab", async () => {
-      // Slack and Discord, and Rooms, start off, so their tabs are hidden too; Jobs starts on. Set up › Perks stays: its switch turns Perks on.
-      expect((await readAdminTabFacts(database, ENVIRONMENT)).hiddenTabHrefs).toEqual(["/admin/village", "/admin/integrations", "/admin/rooms"]);
+      // Slack and Discord, Rooms and Jobs start off, so their tabs are hidden too. Set up › Perks stays: its switch turns Perks on.
+      expect((await readAdminTabFacts(database, ENVIRONMENT)).hiddenTabHrefs.toSorted()).toEqual(["/admin/integrations", "/admin/jobs", "/admin/rooms", "/admin/village"]);
     });
 
     it("doesn't count an out-of-credits notice", async () => {

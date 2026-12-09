@@ -10,8 +10,9 @@ export const libraryManifest = {
   description: "Members share AI skills, agents, prompts and tool connections across the portfolio, with upvotes and a leaderboard.",
   turnOffNote: "Shared items, their files, upvotes and reviews are kept, and come back when you turn this on again.",
   icon: LibraryBig,
-  // On where no admin chose (the spec, 19 Nov 2026).
-  isOnByDefault: true,
+  // Off on a new install (go-live, 2026-12-09). An install set up before then had it on, and migration 0052 wrote
+  // that down, so it stays on there.
+  isOnByDefault: false,
   needsVillage: false,
   requires: [],
   navigation: [{ label: LIBRARY_PAGE_TITLE, href: LIBRARY_PAGE, icon: LibraryBig, section: NAVIGATION_SECTIONS.primary }],
