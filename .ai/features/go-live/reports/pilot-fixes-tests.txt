@@ -1,0 +1,20 @@
+ ✓ src/platform/auth/create-auth.test.ts > createAuth > acting as a member > once an admin removed the member > says kindly that their access to the community ended, never 'banned'
+ ✓ src/platform/auth/create-auth.test.ts > createAuth > acting as a member > once an admin removed the member > names the community's contact when one is set
+ ✓ src/shell/weekly-email.test.ts > the Today home and the weekly email > the link page's button > shows 'Done' on the page it goes back to, after skip
+ ✓ src/shell/weekly-email.test.ts > the Today home and the weekly email > the link page's button > shows 'Done' on the page it goes back to, after help
+ ✓ src/modules/chat/chat.test.ts > Slack and Discord > posting asks > posts the rest when one item fails, marks that one failed, and logs it
+ ✓ src/modules/admin/partner-report.test.ts > the partner report > a locked member's asks > leave every ask count: the report, its asks by need, and Admin › Asks
+ ✓ src/modules/admin/partner-report.test.ts > the partner report > the email and the screen > say the same median time to first help and the same counts
+ ✓ src/shell/new-install-defaults.test.ts > the defaults a community starts with > starts a new install with the network features on, and Rooms, Feed, Jobs, Perks and the Library off
+ ✓ src/shell/new-install-defaults.test.ts > the defaults a community starts with > keeps Jobs and the Library on for an install that was already set up, and keeps an admin's saved choice
+ ✓ src/modules/asks/asks-commonhall.test.ts > Commonhall's asks and Today > an ask's details and links > shows the details under the line on the ask's page and its board card, with https links clickable and safe
+ ✓ src/modules/asks/asks-commonhall.test.ts > Commonhall's asks and Today > an ask's details and links > makes an https link in an answer clickable
+ ✓ src/modules/asks/asks-commonhall.test.ts > Commonhall's asks and Today > a public answer > tells the asker by email, once, and never the asker about their own answer
+ ✓ src/modules/asks/asks-commonhall.test.ts > Commonhall's asks and Today > the words > quotes the ask's details under its line in the helper email
+ ✓ src/app/(app)/slot-wiring.test.ts > the slots in the app > shows the one-step intro ask a member whose Village link waits for approval, not an error
+ ✓ src/modules/intros/components/intros-ui.test.ts > the intro screens (Commonhall's) > the asker's 'Was it helpful?' link > saves the answer the email's link picked, with no second tap
+ ✓ src/modules/intros/components/intros-ui.test.ts > the intro screens (Commonhall's) > the asker's 'Was it helpful?' link > saves nothing on its own when the link picked no answer
+ ✓ src/shell/next-steps.test.ts > the next step card > the booking link > asks a member with a finished card and no booking link to add one, on the booking page
+ ✓ src/shell/next-steps.test.ts > the next step card > the booking link > comes after the card and the network steps, and goes once the link is saved
+ Test Files  9 passed (9)
+      Tests  18 passed | 190 skipped (208)
