@@ -37,6 +37,9 @@ founders, fund managers, a partner and a mentor walked their journeys. Six cause
    needs them → Announce (one page: announcements and the weekly email). **Goal.**
 
 ## The member tab set (web and phone)
+> Superseded on 9 Dec 2026 by [restore-tabs](../restore-tabs/SPEC.md): every room is a menu item again, the phone bar
+> keeps these five as slots and opens the rest from a More tab.
+
 **Rooms · Today · Asks · People · Inbox**: five tabs, the same on the phone tab bar, the desktop sidebar and the
 store app (which shows the portal, so its tab bar is this one).
 - **Rooms** is first, with a live dot when something is live. **Today** stays the page you land on (9 of 12 personas

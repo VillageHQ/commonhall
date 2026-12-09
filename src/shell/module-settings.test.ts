@@ -121,7 +121,7 @@ describe("changing a feature", () => {
 
       expect(features[0]?.id).toBe(voiceManifest.id);
       expect(features[0]?.note).toBe("Needs a voice server");
-      expect(features.find(({ id }) => id === feedManifest.id)?.note).toBe("Under More in the menu");
+      expect(features.find(({ id }) => id === feedManifest.id)?.note).toBe("Its own tab while on");
       expect(features.map(({ id }) => id)).not.toContain(membersManifest.id);
     });
   });

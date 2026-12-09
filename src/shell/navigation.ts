@@ -11,6 +11,7 @@ import {
   FileChartColumn,
   Gift,
   Hand,
+  Handshake,
   Inbox,
   KeyRound,
   LayoutDashboard,
@@ -33,12 +34,11 @@ import { MODULES } from "@/modules/registry";
 import { ROUTES } from "@/platform/http/routes";
 import { NAVIGATION_SECTIONS, type NavigationSection } from "@/platform/modules/manifest";
 
-import { CONSOLE_KEYS, MEMBER_KEYS, MENU_PLACES, NAVIGATION_BADGES, type ShellNavigation, type ShellNavigationItem } from "./navigation-rules";
+import { CONSOLE_KEYS, MEMBER_KEYS, NAVIGATION_BADGES, type ShellNavigation, type ShellNavigationItem } from "./navigation-rules";
 import { readSettingsLinks, SETTINGS_KEYS, type SettingsKey } from "./settings-links";
 
-type MenuEntry = Omit<ShellNavigationItem, "icon" | "href" | "place"> & {
+type MenuEntry = Omit<ShellNavigationItem, "icon" | "href"> & {
   icon: LucideIcon;
-  place?: ShellNavigationItem["place"];
   // The modules of which at least one must be on for the entry to show; none = always.
   moduleIds?: readonly string[];
   // Where it goes: this, else the first module's own menu entry (so a renamed route follows).
@@ -47,18 +47,20 @@ type MenuEntry = Omit<ShellNavigationItem, "icon" | "href" | "place"> & {
   hrefByModule?: readonly (readonly [string, string])[];
 };
 
-// The member's five tabs, in order: Rooms · Today · Asks · People · Inbox (SPEC "The member tab set"). Rooms shows
-// while it's on; Inbox while Messages or Intros is. The rest sit under the avatar's "More", each while it's on.
+// The member's menu, in order (restore-tabs SPEC): Rooms · Today · Asks · People · Inbox · Intros · Feed · Jobs ·
+// Perks · Library, each while its module is on. The sidebar lists them all; the phone bar gives the first five a slot
+// (their tabLabel) and opens the rest from its More tab.
 const MEMBER_MENU: readonly MenuEntry[] = [
   { key: MEMBER_KEYS.rooms, label: "Rooms", tabLabel: "Rooms", icon: AudioLines, moduleIds: ["voice"], badge: NAVIGATION_BADGES.live },
   { key: MEMBER_KEYS.today, label: "Today", tabLabel: "Today", icon: CalendarCheck, href: ROUTES.today },
   { key: MEMBER_KEYS.asks, label: "Asks", tabLabel: "Asks", icon: Hand, moduleIds: ["asks"], badge: NAVIGATION_BADGES.asks },
   { key: MEMBER_KEYS.people, label: "People", tabLabel: "People", icon: Users, href: ROUTES.people },
-  { key: MEMBER_KEYS.inbox, label: "Inbox", tabLabel: "Inbox", icon: Inbox, moduleIds: ["messages", "intros"], href: ROUTES.messages, badge: NAVIGATION_BADGES.inbox },
-  { key: MEMBER_KEYS.jobs, label: "Jobs", icon: Building2, moduleIds: ["job-board"], place: MENU_PLACES.more },
-  { key: MEMBER_KEYS.perks, label: "Perks", icon: Gift, moduleIds: ["perks"], place: MENU_PLACES.more },
-  { key: MEMBER_KEYS.library, label: "Library", icon: LibraryBig, moduleIds: ["library"], place: MENU_PLACES.more },
-  { key: MEMBER_KEYS.feed, label: "Feed", icon: Newspaper, moduleIds: ["feed"], place: MENU_PLACES.more },
+  { key: MEMBER_KEYS.inbox, label: "Inbox", tabLabel: "Inbox", icon: Inbox, moduleIds: ["messages"], href: ROUTES.messages, badge: NAVIGATION_BADGES.inbox },
+  { key: MEMBER_KEYS.intros, label: "Intros", icon: Handshake, moduleIds: ["intros"], href: ROUTES.intros, badge: NAVIGATION_BADGES.intros },
+  { key: MEMBER_KEYS.feed, label: "Feed", icon: Newspaper, moduleIds: ["feed"] },
+  { key: MEMBER_KEYS.jobs, label: "Jobs", icon: Building2, moduleIds: ["job-board"] },
+  { key: MEMBER_KEYS.perks, label: "Perks", icon: Gift, moduleIds: ["perks"] },
+  { key: MEMBER_KEYS.library, label: "Library", icon: LibraryBig, moduleIds: ["library"] },
 ];
 
 // The console: Home · Members · Asks & intros · Announce · Report · Set up. Every admin page keeps its address.
@@ -87,13 +89,13 @@ const MODULE_ENTRIES = new Map(MODULES.map(({ manifest }) => [manifest.id, manif
 const ALL_MODULE_IDS: ReadonlySet<string> = new Set(MODULES.map(({ manifest }) => manifest.id));
 
 function readEntries(menu: readonly MenuEntry[], enabledIds: ReadonlySet<string>) {
-  return menu.flatMap(({ moduleIds, href, hrefByModule, place, ...entry }) => {
+  return menu.flatMap(({ moduleIds, href, hrefByModule, ...entry }) => {
     const onIds = (moduleIds ?? []).filter((id) => enabledIds.has(id));
     if (moduleIds && onIds.length === 0) return [];
     const moduleEntry = onIds[0] ? MODULE_ENTRIES.get(onIds[0]) : undefined;
     const resolvedHref = hrefByModule?.find(([id]) => enabledIds.has(id))?.[1] ?? href ?? moduleEntry?.href;
     if (!resolvedHref) return [];
-    return [{ ...entry, place: place ?? MENU_PLACES.tab, href: resolvedHref, ...(moduleEntry?.isFullPageLoad ? { isFullPageLoad: true } : {}) }];
+    return [{ ...entry, href: resolvedHref, ...(moduleEntry?.isFullPageLoad ? { isFullPageLoad: true } : {}) }];
   });
 }
 

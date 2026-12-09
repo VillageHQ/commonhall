@@ -3,7 +3,7 @@
 import { ChevronRight, Code, ExternalLink, Eye, LayoutDashboard, LogOut, Moon } from "lucide-react";
 import Link from "next/link";
 import { DropdownMenu } from "radix-ui";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { SOURCE_CODE_URL } from "@/components/source-code-link";
 import { Avatar } from "@/components/ui/avatar";
@@ -13,10 +13,11 @@ import { Switch } from "@/components/ui/switch";
 import { applyTheme, useIsDarkTheme } from "@/components/use-theme";
 import { signOut } from "@/platform/auth/sign-out";
 import { ROUTES } from "@/platform/http/routes";
+import { isInNativeApp, subscribeToNativeApp } from "@/platform/native-app/bridge";
 
 import { APP_ACTIONS_LABEL, runAppAction, useAppActionItems } from "./app-actions-group";
 import { useShellMode } from "./navigation-links";
-import { MENU_PLACES, SHELL_MODES, type ShellNavigation } from "./navigation-rules";
+import { SHELL_MODES, type ShellNavigation } from "./navigation-rules";
 
 export type ShellMember = { id: string; name: string; email: string; image?: string | null; isAdmin: boolean };
 
@@ -35,17 +36,19 @@ type MenuEntry =
 type MenuGroup = { key: string; label?: string; entries: readonly MenuEntry[]; isWideHidden?: boolean };
 
 const ICON = { "aria-hidden": true, strokeWidth: 1.5 } as const;
+const isNotInApp = () => false;
 
 function useMenuGroups(member: ShellMember, navigation: ShellNavigation, pathname?: string): MenuGroup[] {
   const mode = useShellMode(member.isAdmin, pathname);
   const appActions = useAppActionItems();
-  // More holds the member pages with no tab (Jobs, Perks, Library, Feed). In the console it holds the items with no
-  // phone tab (the Report), on a phone only: the desktop sidebar lists them.
+  // More holds the items with no phone tab, on a phone only: the desktop sidebar lists them. For a member that is
+  // only inside the store app, whose native bar has no More tab yet (the site's bar opens them from its own More tab).
   const isConsole = mode === SHELL_MODES.console;
-  const more = isConsole ? navigation.console.filter((item) => !item.tabLabel) : navigation.member.filter((item) => item.place === MENU_PLACES.more);
+  const isInApp = useSyncExternalStore(subscribeToNativeApp, isInNativeApp, isNotInApp);
+  const more = isConsole ? navigation.console.filter((item) => !item.tabLabel) : isInApp ? navigation.member.filter((item) => !item.tabLabel) : [];
   const toLink = (item: { key: string; label: string; href: string; icon: ReactNode; isFullPageLoad?: boolean }): MenuEntry => ({ kind: "link", ...item });
   const groups: MenuGroup[] = [{ key: "settings", label: "Settings", entries: navigation.settings.map(toLink) }];
-  if (more.length > 0) groups.push({ key: "more", label: "More", entries: more.map(toLink), isWideHidden: isConsole });
+  if (more.length > 0) groups.push({ key: "more", label: "More", entries: more.map(toLink), isWideHidden: true });
   if (appActions.length > 0) {
     groups.push({
       key: "app",

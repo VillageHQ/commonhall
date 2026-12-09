@@ -67,7 +67,7 @@ function byRoomsFirst(first: ModuleManifest, second: ModuleManifest) {
 // The one line a feature shows in view, beside its name: what it still needs, or where members find it.
 function readFeatureNote(manifest: ModuleManifest, hasVoiceServer: boolean) {
   if (manifest.id === voiceManifest.id && !hasVoiceServer) return "Needs a voice server";
-  if (manifest.id === feedManifest.id) return "Under More in the menu";
+  if (manifest.id === feedManifest.id) return "Its own tab while on";
   return null;
 }
 

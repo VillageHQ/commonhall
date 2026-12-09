@@ -1,10 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Eye } from "lucide-react";
+import { ChevronRight, Ellipsis, Eye } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import { useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
+
+import { Sheet } from "@/components/ui/sheet";
 
 import { askCountsQuery } from "@/modules/asks/queries";
 import { introCountsQuery } from "@/modules/intros/queries";
@@ -21,7 +23,6 @@ import {
   readMemberKey,
   readMemberTabKey,
   readShellMode,
-  MENU_PLACES,
   SHELL_MODES,
   type NavigationBadgeCounts,
   type ShellMode,
@@ -48,9 +49,10 @@ function hasBadge(items: readonly ShellNavigationItem[], badge: string) {
 
 // The counts that change while a member stays on a page: unread messages, the intro asks waiting for their yes
 // (as the introducer; the asks where they are the person asked for come with the page), and new offers on their asks.
+// The Inbox count adds the waiting intro asks (its list shows them first); the Intros item shows them alone.
 function useLiveBadges(items: readonly ShellNavigationItem[], badges: NavigationBadgeCounts): NavigationBadgeCounts {
   const hasInbox = hasBadge(items, NAVIGATION_BADGES.inbox);
-  const hasIntros = hasInbox && badges[NAVIGATION_BADGES.introsWaiting] !== undefined;
+  const hasIntros = (hasInbox || hasBadge(items, NAVIGATION_BADGES.intros)) && badges[NAVIGATION_BADGES.introsWaiting] !== undefined;
   const { data } = useQuery({
     ...unreadCountQuery(),
     enabled: hasInbox && badges[NAVIGATION_BADGES.messages] !== undefined,
@@ -70,6 +72,7 @@ function useLiveBadges(items: readonly ShellNavigationItem[], badges: Navigation
   return {
     ...badges,
     [NAVIGATION_BADGES.inbox]: data.unreadCount + introsWaiting,
+    [NAVIGATION_BADGES.intros]: introsWaiting,
     [NAVIGATION_BADGES.asks]: askCounts.newOffers,
   };
 }
@@ -114,8 +117,7 @@ function useCurrentItems({ navigation, isAdmin, pathname: pathnameOverride }: Om
   const currentPathname = usePathname();
   const pathname = pathnameOverride ?? currentPathname;
   const mode = readShellMode(pathname, isAdmin);
-  // The menus show their own items; the rest sit under the avatar's More.
-  const items = (mode === SHELL_MODES.console ? navigation.console : navigation.member).filter((item) => item.place === MENU_PLACES.tab);
+  const items = mode === SHELL_MODES.console ? navigation.console : navigation.member;
   const currentKey = mode === SHELL_MODES.console ? readConsoleKey(pathname) : readMemberKey(pathname, items);
   const currentTabKey = mode === SHELL_MODES.console ? readConsoleTabKey(pathname) : readMemberTabKey(pathname, items);
   return { mode, items, currentKey, currentTabKey };
@@ -158,21 +160,71 @@ function orderTabs(tabs: readonly ShellNavigationItem[], mode: ShellMode) {
   return [...tabs].sort((first, second) => CONSOLE_TAB_ORDER.indexOf(first.key) - CONSOLE_TAB_ORDER.indexOf(second.key));
 }
 
+// The More tab's own badge: the counts of the items it holds added up, and a live dot while a room among them is live.
+function MoreBadge({ items, badges }: { items: readonly ShellNavigationItem[]; badges: NavigationBadgeCounts }) {
+  const count = items.reduce((sum, item) => sum + (item.badge && item.badge !== NAVIGATION_BADGES.live ? (badges[item.badge] ?? 0) : 0), 0);
+  if (count) return <NavigationBadge count={count} />;
+  const live = items.some((item) => item.badge === NAVIGATION_BADGES.live) ? badges[NAVIGATION_BADGES.live] : undefined;
+  return <LiveDot count={live} place="tab" />;
+}
+
+type MoreTabProps = { items: readonly ShellNavigationItem[]; badges: NavigationBadgeCounts; isCurrent: boolean; index: number };
+
+// The bar's last slot on a member's phone (restore-tabs SPEC): it opens the rooms with no slot of their own (Intros,
+// Feed, Jobs, Perks, Library) as a sheet, one row each with its count. It lights while one of them is the page shown.
+function MoreTab({ items, badges, isCurrent, index }: MoreTabProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const close = () => setIsOpen(false);
+  return (
+    <Sheet
+      isOpen={isOpen}
+      onOpen={() => setIsOpen(true)}
+      onClose={close}
+      className="fh-menu-sheet fh-more-sheet"
+      title="More"
+      trigger={
+        <button type="button" data-slot="more-tab" data-index={index} aria-current={isCurrent ? "page" : undefined} aria-haspopup="dialog" className="fh-tab-more">
+          <Ellipsis aria-hidden="true" className="fh-i" strokeWidth={1.5} />
+          <span className="fh-tab-label">More</span>
+          <MoreBadge items={items} badges={badges} />
+        </button>
+      }
+    >
+      <ul className="fh-menu-group" aria-label="More rooms" data-slot="more-sheet">
+        {items.map((item) => (
+          <li key={item.key}>
+            <NavigationLink href={item.href} isFullPageLoad={item.isFullPageLoad} className="fh-menu-row" onClick={close}>
+              {item.icon}
+              <span>{item.label}</span>
+              <ItemBadge item={item} badges={badges} place="sidebar" />
+              <ChevronRight aria-hidden="true" strokeWidth={1.5} className="fh-menu-chev" />
+            </NavigationLink>
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  );
+}
+
 // The phone's bottom bar (ui-polish Part 2): equal columns, a 24 px icon over an 11 px label; the current tab is ink,
-// and one 3×28 px indicator on the bar's top edge sits over it and slides to a pressed tab (frame.css). Five at most for
-// a member: the switch between the console and the founder view lives in the avatar menu.
+// and one 3×28 px indicator on the bar's top edge sits over it and slides to a pressed tab (frame.css). A member's bar
+// holds the five items with a tabLabel and, while the menu has more, a More tab that opens the rest (restore-tabs).
+// The console's bar keeps its own five: the switch between the console and the founder view lives in the avatar menu.
 export function TabBar({ navigation, isAdmin, badges, pathname }: ShellNavigationProps) {
   const { mode, items, currentTabKey } = useCurrentItems({ navigation, isAdmin, pathname });
   const tabs = orderTabs(items.filter((item) => item.tabLabel), mode);
-  const liveBadges = useLiveBadges(tabs, badges);
-  const currentIndex = tabs.findIndex((item) => item.key === currentTabKey);
+  const more = mode === SHELL_MODES.member ? items.filter((item) => !item.tabLabel) : [];
+  const liveBadges = useLiveBadges(items, badges);
+  const isMoreCurrent = more.some((item) => item.key === currentTabKey);
+  const columns = tabs.length + (more.length > 0 ? 1 : 0);
+  const currentIndex = isMoreCurrent ? tabs.length : tabs.findIndex((item) => item.key === currentTabKey);
   return (
     <nav
       aria-label="Sections"
       data-slot="tab-bar"
-      data-count={tabs.length}
+      data-count={columns}
       className="fh-tabbar"
-      style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)`, "--tab-n": tabs.length } as CSSProperties}
+      style={{ gridTemplateColumns: `repeat(${columns}, 1fr)`, "--tab-n": columns } as CSSProperties}
     >
       {tabs.map((item, index) => (
         <NavigationLink
@@ -188,6 +240,7 @@ export function TabBar({ navigation, isAdmin, badges, pathname }: ShellNavigatio
           <ItemBadge item={item} badges={liveBadges} place="tab" />
         </NavigationLink>
       ))}
+      {more.length > 0 ? <MoreTab items={more} badges={liveBadges} isCurrent={isMoreCurrent} index={tabs.length} /> : null}
       <span
         aria-hidden="true"
         data-slot="tab-indicator"
@@ -204,7 +257,7 @@ export function TabBar({ navigation, isAdmin, badges, pathname }: ShellNavigatio
 export function ShellFrame({ navigation, isAdmin, children }: { navigation: ShellNavigation; isAdmin: boolean; children: ReactNode }) {
   const pathname = usePathname();
   const mode = readShellMode(pathname, isAdmin);
-  const isTabRoot = mode === SHELL_MODES.member && navigation.member.some((item) => item.tabLabel && toPathname(item.href) === pathname);
+  const isTabRoot = mode === SHELL_MODES.member && navigation.member.some((item) => toPathname(item.href) === pathname);
   return (
     <div data-slot="app-shell" data-mode={mode} data-tab-root={isTabRoot ? "" : undefined} className="fh-app">
       {children}

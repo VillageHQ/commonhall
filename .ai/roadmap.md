@@ -105,6 +105,10 @@ the owner picks the first wave on the decision page. Goal matching stays an idea
 ### Open bugs to fix along the way
 - [ ] `/search/ask` answers 500 when the member's Village link waits for approval; an ask's details are saved but never shown; links in an ask's line are not clickable; the landing page's Schedule call buttons print white on white; commonhall.ai answers unknown paths with an empty 404 — see `.ai/bugs.md`
 
+## The tabs come back (9 Dec 2026)
+The owner's pick on 9 Dec 2026 for the LOI Venture demo: every room as a tab again, five slots and a More tab on the phone.
+- [ ] The tabs come back: Rooms · Today · Asks · People · Inbox · Intros · Feed · Jobs · Perks · Library in the sidebar, the phone bar's More tab, Intros on its own page — restore-tabs — size S — [charter](features/restore-tabs/CHARTER.md) · [spec](features/restore-tabs/SPEC.md)
+
 ## Round 6 (20 Nov 2026): a much simpler app, Rooms first
 From the owner's ask on 20 Nov 2026: fewer tabs, Rooms as the main thing people join, far less text, plus notify-others
 for rooms and member-set quiet times. The study and plan: [study](features/simplify-round6/STUDY.md) · [spec](features/simplify-round6/SPEC.md).
