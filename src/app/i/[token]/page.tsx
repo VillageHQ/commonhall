@@ -55,7 +55,8 @@ function readClosedText(view: Extract<IntroLinkView, { view: "closed" }>) {
 }
 
 // Commonhall's `/i/<token>`: the connector's, the person's or the asker's outcome question, from the email's links.
-// A GET only reads; `?a=yes` picks the answer, and the button sends it.
+// A GET only reads; `?a=yes` picks the answer, and the button sends it. The outcome question is one tap: its page
+// saves the picked answer from the browser (OutcomeLinkQuestion), never from the server on a GET.
 export default modulePage(introsManifest, async function IntroLinkPage(props: Props) {
   const [{ token, view }, community, { a }] = await Promise.all([readView(props), readBrandingForPage(), props.searchParams]);
   // Commonhall answers an unknown link with a 404 (not-found.tsx beside this page has its words).

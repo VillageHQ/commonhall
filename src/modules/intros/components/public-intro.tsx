@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ConsentLine } from "@/components/ui/note";
 import { readFirstName } from "@/platform/design/avatar-identity";
+import { RequestFailure } from "@/platform/http/post-request";
 
-import { CONSENT_ANSWERS, INTRO_LINK_PURPOSES, OUTCOME_CHOICES, TARGET_CHOICES, type OutcomeChoice } from "../contract";
+import { CONSENT_ANSWERS, INTRO_ERROR_CODES, INTRO_LINK_PURPOSES, OUTCOME_CHOICES, TARGET_CHOICES, type OutcomeChoice } from "../contract";
 import { answerByLinkRequest, answerConsentRequest } from "../queries";
 import { DecisionForm } from "./intro-decision";
 import { OUTCOME_LABELS, poss } from "./intro-words";
@@ -163,14 +164,46 @@ export function TargetLinkQuestion({ token, community, facts, initialChoice, opt
 
 type OutcomeFacts = { connectorName: string; targetName: string; introducedOn: string };
 
+const KNOWN_OUTCOME_CHOICES = new Set<string>(Object.values(OUTCOME_CHOICES));
+
+function readPickedOutcome(choice: string | null): OutcomeChoice | null {
+  return choice !== null && KNOWN_OUTCOME_CHOICES.has(choice) ? (choice as OutcomeChoice) : null;
+}
+
+// The email's "Yes / Not really / Too early" is one tap: the answer it picked is saved as the page opens in a browser
+// (a mail scanner that only fetches the link runs no script, so it saves nothing). The form stays, to add what came of
+// it or change the answer.
+function useSavePickedOutcome(token: string, picked: OutcomeChoice | null, onClosed: () => void) {
+  const [savedChoice, setSavedChoice] = useState<OutcomeChoice | null>(null);
+  const hasSent = useRef(false);
+  useEffect(() => {
+    if (!picked || hasSent.current) return;
+    hasSent.current = true;
+    answerByLinkRequest({ purpose: INTRO_LINK_PURPOSES.outcome, token, outcome: picked, results: [] })
+      .then(() => setSavedChoice(picked))
+      .catch((failure: unknown) => {
+        if (failure instanceof RequestFailure && failure.code === INTRO_ERROR_CODES.consentLinkClosed) onClosed();
+      });
+  }, [picked, token, onClosed]);
+  return savedChoice;
+}
+
 export function OutcomeLinkQuestion({ token, facts, initialChoice }: { token: string; facts: OutcomeFacts; initialChoice: string | null }) {
   const [done, setDone] = useState<Done | null>(null);
+  const showClosed = useCallback(() => setDone(NOTHING_TO_DO), []);
+  const savedChoice = useSavePickedOutcome(token, readPickedOutcome(initialChoice), showClosed);
   if (done) return <DoneCard done={done} />;
   const connectorFirst = readFirstName(facts.connectorName);
   return (
     <Question title={`Was the intro to ${facts.targetName} helpful?`} lede={`${facts.connectorName} introduced you ${facts.introducedOn}.`} note={null}>
+      {savedChoice ? (
+        <div className="fh-note fh-ok mb-3" role="status">
+          <span>Your answer is saved: {OUTCOME_LABELS[savedChoice]}. Tick what came of it, or change your answer, below.</span>
+        </div>
+      ) : null}
       <DecisionForm
-        onClosed={() => setDone(NOTHING_TO_DO)}
+        onClosed={showClosed}
+        submitLabel={savedChoice ? "Update my answer" : undefined}
         legend="Your answer"
         initialChoice={initialChoice ?? OUTCOME_CHOICES.helpful}
         withResults
