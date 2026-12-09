@@ -3,6 +3,9 @@ import { eq, like } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { account, rateLimit, session, user, verification } from "@/platform/database/auth-schema";
+import { saveBranding } from "@/platform/branding/branding";
+import { INSTANCE_SETTING_KEYS } from "@/platform/settings/schema";
+import { saveSettings } from "@/platform/settings/store";
 import { clearDatabase, createTestDatabase } from "@/test/database";
 import { createAuth } from "./create-auth";
 import { claimFirstAdmin } from "./first-admin";
@@ -338,6 +341,33 @@ describe("createAuth", () => {
 
     it("keeps the member's own sign-in working", async () => {
       expect((await post("/sign-in/email", { email: MEMBER_EMAIL, password: MEMBER_PASSWORD })).status).toBe(200);
+    });
+
+    describe("once an admin removed the member", () => {
+      beforeEach(async () => {
+        await database.update(user).set({ banned: true, banReason: "An admin removed this member." }).where(eq(user.id, MEMBER_ID));
+        await saveBranding(database, { name: "Northwind Founders", descriptor: "", accentColor: "#123456" });
+      });
+
+      async function readRefusal() {
+        const response = await post("/sign-in/email", { email: MEMBER_EMAIL, password: MEMBER_PASSWORD });
+        expect(response.status).toBe(403);
+        return ((await response.json()) as { message: string }).message;
+      }
+
+      it("says kindly that their access to the community ended, never 'banned'", async () => {
+        const message = await readRefusal();
+
+        expect(message).toContain("Your access to Northwind Founders has ended");
+        expect(message.toLowerCase()).not.toContain("banned");
+        expect(message.toLowerCase()).not.toContain("support");
+      });
+
+      it("names the community's contact when one is set", async () => {
+        await saveSettings(database, { [INSTANCE_SETTING_KEYS.dataContactEmail]: "team@example.com" });
+
+        expect(await readRefusal()).toContain("team@example.com");
+      });
     });
   });
 
